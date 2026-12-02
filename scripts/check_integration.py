@@ -523,6 +523,7 @@ def _check_workflow_execution(text: str, action_uses: list[tuple[str, str, str |
         elif name == "home-assistant-latest":
             required_commands.extend((
                 "python scripts/ha_baseline.py --resolve-latest /tmp/requirements-ha-latest.txt",
+                "python -m pip uninstall -y pytest-homeassistant",
                 "python -m pip install --upgrade -r /tmp/requirements-ha-latest.txt",
                 "python scripts/ha_baseline.py --requirements /tmp/requirements-ha-latest.txt",
                 "python scripts/check_runtime_soak.py --cycles 30 --idle-seconds 60",
