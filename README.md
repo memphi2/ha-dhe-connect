@@ -37,7 +37,8 @@ is not an official Home Assistant Core certification.
 ## Highlights
 
 - Local runtime connection (Socket.IO / Engine.IO), no cloud dependency.
-- Climate target temperature control with reconnect-aware behavior.
+- Water heater target temperature control with reconnect-aware behavior.
+  Upgrading from v2.0.10? [Update climate entity references and actions](docs/migration_policy.md#moving-from-climate-to-water-heater).
 - Live water flow and live power for daily monitoring.
 - Timer, eco mode, child safety, bath fill and wellness controls.
 - Radio and weather support through the DHE runtime payload.
@@ -47,7 +48,7 @@ is not an official Home Assistant Core certification.
 
 Common entities used in dashboards and automations, with illustrative IDs:
 
-- `climate.dhe_connect`
+- `water_heater.dhe_connect`
 - `sensor.dhe_connect_connection_state`
 - `sensor.dhe_connect_current_power`
 - `sensor.dhe_connect_current_water_flow`

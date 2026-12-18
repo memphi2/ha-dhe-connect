@@ -685,22 +685,22 @@ def evaluate_state_health(
             )
         )
 
-    climate_states = [
+    water_heater_states = [
         state
         for state in states.values()
-        if state.entity_id.startswith("climate.")
+        if state.entity_id.startswith("water_heater.")
     ]
     results.append(
         CheckResult(
-            bool(climate_states),
+            bool(water_heater_states),
             (
-                "climate entity present"
-                if climate_states
-                else "no DHE climate entity state found"
+                "water_heater entity present"
+                if water_heater_states
+                else "no DHE water_heater entity state found"
             ),
         )
     )
-    for state in climate_states:
+    for state in water_heater_states:
         ok = state.state not in BAD_STATES
         details = [f"{state.entity_id}={state.state!r}"]
         connection_state = state.attributes.get("connection_state")

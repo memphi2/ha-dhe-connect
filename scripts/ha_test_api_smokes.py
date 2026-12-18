@@ -9,13 +9,13 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any, Protocol
 
-DEFAULT_CLIMATE_ENTITY = "climate.dhe_connect_water_heating"
+DEFAULT_WATER_HEATER_ENTITY = "water_heater.dhe_connect_water_heating"
 DEFAULT_RADIO_ENTITY = "media_player.dhe_connect_radio"
 DEFAULT_TIMER_SWITCH_ENTITY = "switch.dhe_connect_brush_timer"
 DEFAULT_TIMER_REMAINING_ENTITY = "sensor.dhe_connect_brush_timer_remaining"
 DEFAULT_TIMER_DURATION_ENTITY = "number.dhe_connect_brush_timer_seconds"
 DEFAULT_ENTITY_SMOKE_ENTITIES = (
-    DEFAULT_CLIMATE_ENTITY,
+    DEFAULT_WATER_HEATER_ENTITY,
     DEFAULT_RADIO_ENTITY,
     "weather.dhe_connect",
     "sensor.dhe_connect_connection_state",
@@ -72,11 +72,11 @@ def run_service_smoke(
     api: HomeAssistantApiLike,
     access_token: str,
     *,
-    climate_entity: str,
+    water_heater_entity: str,
     radio_entity: str,
     radio_auto_off_seconds: float = DEFAULT_RADIO_AUTO_OFF_SECONDS,
 ) -> list[ServiceSmokeResult]:
-    """Exercise the DHE climate and radio services."""
+    """Exercise the DHE water_heater and radio services."""
     results: list[ServiceSmokeResult] = [
         _info("SERVICE smoke: checking DHE device status before active service calls")
     ]
@@ -91,51 +91,51 @@ def run_service_smoke(
             ),
         ]
 
-    results.append(_info("SERVICE smoke: toggling water-heating climate off and on"))
-    climate_before = api.get_state(access_token, climate_entity)
-    climate_before_state = str(climate_before.get("state") or "")
+    results.append(_info("SERVICE smoke: toggling water-heating water_heater off and on"))
+    water_heater_before = api.get_state(access_token, water_heater_entity)
+    water_heater_before_state = str(water_heater_before.get("state") or "")
     results.append(
         ServiceSmokeResult(
             True,
-            "CLIMATE before "
-            f"state={climate_before.get('state')} "
-            f"target={climate_before.get('attributes', {}).get('temperature')}",
+            "WATER_HEATER before "
+            f"state={water_heater_before.get('state')} "
+            f"target={water_heater_before.get('attributes', {}).get('temperature')}",
         )
     )
     changed = api.call_service(
         access_token,
-        "climate",
+        "water_heater",
         "turn_off",
-        {"entity_id": climate_entity},
+        {"entity_id": water_heater_entity},
     )
     results.append(
-        ServiceSmokeResult(True, f"SERVICE climate.turn_off changed={len(changed)}")
+        ServiceSmokeResult(True, f"SERVICE water_heater.turn_off changed={len(changed)}")
     )
     time.sleep(5)
-    climate_off = api.get_state(access_token, climate_entity)
-    climate_off_state = climate_off.get("state")
+    water_heater_off = api.get_state(access_token, water_heater_entity)
+    water_heater_off_state = water_heater_off.get("state")
     results.append(
         ServiceSmokeResult(
-            climate_off_state == "off",
-            f"CLIMATE off state={climate_off_state}",
+            water_heater_off_state == "off",
+            f"WATER_HEATER off state={water_heater_off_state}",
         )
     )
     changed = api.call_service(
         access_token,
-        "climate",
+        "water_heater",
         "turn_on",
-        {"entity_id": climate_entity},
+        {"entity_id": water_heater_entity},
     )
     results.append(
-        ServiceSmokeResult(True, f"SERVICE climate.turn_on changed={len(changed)}")
+        ServiceSmokeResult(True, f"SERVICE water_heater.turn_on changed={len(changed)}")
     )
     time.sleep(5)
-    climate_on = api.get_state(access_token, climate_entity)
-    climate_on_state = climate_on.get("state")
+    water_heater_on = api.get_state(access_token, water_heater_entity)
+    water_heater_on_state = water_heater_on.get("state")
     results.append(
         ServiceSmokeResult(
-            climate_on_state not in {"off", "unavailable", "unknown"},
-            f"CLIMATE on state={climate_on_state}",
+            water_heater_on_state == "electric",
+            f"WATER_HEATER on state={water_heater_on_state}",
         )
     )
 
@@ -155,7 +155,7 @@ def run_service_smoke(
     )
     if not sources:
         results.append(ServiceSmokeResult(True, "RADIO skipped: no sources"))
-        _restore_climate_if_needed(api, access_token, climate_entity, climate_before_state)
+        _restore_water_heater_if_needed(api, access_token, water_heater_entity, water_heater_before_state)
         return results
 
     selected_source = next((source for source in sources if source != current_source), sources[0])
@@ -180,7 +180,7 @@ def run_service_smoke(
                 radio_before_state,
             )
         )
-        _restore_climate_if_needed(api, access_token, climate_entity, climate_before_state)
+        _restore_water_heater_if_needed(api, access_token, water_heater_entity, water_heater_before_state)
     return results
 
 
@@ -285,19 +285,19 @@ def _restore_radio(
     )
 
 
-def _restore_climate_if_needed(
+def _restore_water_heater_if_needed(
     api: HomeAssistantApiLike,
     access_token: str,
-    climate_entity: str,
-    climate_before_state: str,
+    water_heater_entity: str,
+    water_heater_before_state: str,
 ) -> None:
-    if climate_before_state == "off":
+    if water_heater_before_state == "off":
         with contextlib.suppress(Exception):
             api.call_service(
                 access_token,
-                "climate",
+                "water_heater",
                 "turn_off",
-                {"entity_id": climate_entity},
+                {"entity_id": water_heater_entity},
             )
 
 
@@ -358,7 +358,7 @@ def _entity_smoke_results(
                 f"ENTITY {entity_id} source_list={len(sources) if isinstance(sources, list) else 0}",
             )
         )
-    elif entity_id.startswith("climate."):
+    elif entity_id.startswith("water_heater."):
         results.append(
             ServiceSmokeResult(
                 _state_float(attributes.get("temperature")) is not None,

@@ -288,72 +288,24 @@ async def test_config_flow_aborts_duplicate_target_with_real_hass_fixture() -> N
 
 
 
-async def test_options_connection_flow_migrates_legacy_token_for_changed_target() -> None:
-    """Retarget options without forcing a fresh DHE pairing."""
+async def test_legacy_connection_overrides_are_promoted_without_losing_token() -> None:
     _clear_loaded_integration_modules()
-    importlib.import_module(f"custom_components.{DOMAIN}")
-    config_flow = importlib.import_module(f"custom_components.{DOMAIN}.config_flow")
+    integration = importlib.import_module(f"custom_components.{DOMAIN}")
     async with _async_test_home_assistant() as hass:
-        hass.data.pop(loader.DATA_CUSTOM_COMPONENTS, None)
-        entry = _build_mock_entry(
-            host="old-dhe.local",
-            port=DEFAULT_PORT,
-            name="Old Fixture DHE",
-            unique_id="old-fixture-dhe",
-        )
+        entry = _build_mock_entry(host="old.local", port=80, name="DHE", unique_id="migration")
         entry.add_to_hass(hass)
-        old_token_path = Path(
-            hass.config.path(config_flow.token_file_for_target("old-dhe.local", DEFAULT_PORT))
-        )
-        new_token_path = Path(
-            hass.config.path(config_flow.token_file_for_target("new-dhe.local", DEFAULT_PORT))
-        )
-        old_token_path.parent.mkdir(parents=True, exist_ok=True)
-        old_token_path.write_text("existing-token-value-0001", encoding="utf-8")
-
-        can_connect = AsyncMock(return_value=True)
-        validate_pairing = AsyncMock(return_value=config_flow.SetupPairingResult())
-        with (
-            patch.object(config_flow, "_can_connect", can_connect),
-            patch.object(config_flow, "_validate_setup_pairing", validate_pairing),
-        ):
-            result = await hass.config_entries.options.async_init(entry.entry_id)
-            assert result["type"] is FlowResultType.MENU
-
-            result = await hass.config_entries.options.async_configure(
-                result["flow_id"],
-                user_input={"next_step_id": "connection"},
-            )
-            assert result["type"] is FlowResultType.FORM
-            assert result["step_id"] == "connection"
-
-            result = await hass.config_entries.options.async_configure(
-                result["flow_id"],
-                user_input={
-                    CONF_HOST: "new-dhe.local",
-                    CONF_PORT: DEFAULT_PORT,
-                    CONF_NAME: "New Fixture DHE",
-                    config_flow.CONF_INTERNAL_SCALD_PROTECTION: "55",
-                },
-            )
-            can_connect.assert_awaited_once_with(
-                hass,
-                "new-dhe.local",
-                DEFAULT_PORT,
-            )
-
-        assert result["type"] is FlowResultType.CREATE_ENTRY
-        assert result["data"] == {
-            CONF_HOST: "new-dhe.local",
-            CONF_PORT: DEFAULT_PORT,
-            CONF_NAME: "New Fixture DHE",
-            config_flow.CONF_INTERNAL_SCALD_PROTECTION: "55",
-        }
+        hass.config_entries.async_update_entry(entry, options={CONF_HOST: "new.local", CONF_PORT: 81, "keep": True})
+        old = Path(hass.config.path(integration.token_file_for_target("old.local", 80)))
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.write_text("existing-token-value-0001", encoding="utf-8")
+        expected = None if integration.HA_2026_11 else True
+        assert await integration.async_migrate_entry(hass, entry) is expected
+        assert entry.data[CONF_HOST] == "new.local"
+        assert entry.data[CONF_PORT] == 81
         assert entry.data["token"] == "existing-token-value-0001"
-        assert old_token_path.exists()
-        assert not new_token_path.exists()
-        validate_pairing.assert_not_awaited()
-
+        assert entry.options == {"keep": True}
+        assert entry.minor_version == 2
+        assert await integration.async_migrate_entry(hass, entry) is expected
 
 
 async def test_reconfigure_flow_updates_connection_without_new_entry_with_real_hass_fixture() -> None:
@@ -420,8 +372,8 @@ async def test_reconfigure_flow_updates_connection_without_new_entry_with_real_h
         assert result["type"] is FlowResultType.ABORT
         assert result["reason"] == "reconfigure_successful"
         assert entry.unique_id == "reconfigure-fixture-dhe"
-        assert entry.options[CONF_HOST] == "reconfigure-new.local"
-        assert entry.options[CONF_PORT] == DEFAULT_PORT
+        assert entry.data[CONF_HOST] == "reconfigure-new.local"
+        assert entry.data[CONF_PORT] == DEFAULT_PORT
         assert entry.options[CONF_NAME] == "Reconfigure New DHE"
         assert entry.options[config_flow.CONF_INTERNAL_SCALD_PROTECTION] == "55"
         assert entry.data["token"] == "existing-reconfigure-token-0001"
@@ -799,7 +751,7 @@ async def test_reconfigure_flow_changes_target_without_existing_token() -> None:
 
         assert result["type"] is FlowResultType.ABORT
         assert result["reason"] == "reconfigure_successful"
-        assert entry.options[CONF_HOST] == "reconfigure-retry-new.local"
+        assert entry.data[CONF_HOST] == "reconfigure-retry-new.local"
         assert entry.options[CONF_NAME] == "Reconfigure Retry New DHE"
         can_connect.assert_awaited_once_with(
             hass,

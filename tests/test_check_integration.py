@@ -231,7 +231,7 @@ class TestCheckIntegration(unittest.TestCase):
         }
         with patch.object(check_integration, "_load_json", return_value=manifest):
             self.assertEqual(check_integration.check_manifest(), manifest["version"])
-            for categories in (None, [], "climate.water_heaters", ["Climate"], ["sensor"]):
+            for categories in (None, [], "climate.water_heaters", ["WaterHeater"], ["sensor"]):
                 with self.subTest(categories=categories), redirect_stderr(StringIO()):
                     manifest["categories"] = categories
                     with self.assertRaises(SystemExit):
@@ -240,7 +240,7 @@ class TestCheckIntegration(unittest.TestCase):
     def test_ha_baseline_accepts_preview_and_stable_without_other_changes(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
-            for version in ("2026.11.0b1", "2026.11.0rc1", "2026.11.0", "2026.11.4"):
+            for version in ("2026.11.0b1", "2026.11.0rc1", "2026.11.0", "2026.12.2", "2027.1.0"):
                 with self.subTest(version=version):
                     (root / "requirements-ha.txt").write_text(
                         VALIDATION_HA_REQUIREMENTS_TEXT.replace("2026.11.0b1", version),
@@ -254,7 +254,7 @@ class TestCheckIntegration(unittest.TestCase):
             root = Path(temp_dir)
             for bad in (
                 VALIDATION_HA_REQUIREMENTS_TEXT.replace("2026.11.0b1", "2026.10.4"),
-                VALIDATION_HA_REQUIREMENTS_TEXT.replace("2026.11.0b1", "2026.12.0"),
+                VALIDATION_HA_REQUIREMENTS_TEXT.replace("2026.11.0b1", "2026.13.0"),
                 VALIDATION_HA_REQUIREMENTS_TEXT.replace(
                     "6cfd47af9851a1552ad6f58c926b5814689a9f1d", "dev"
                 ),

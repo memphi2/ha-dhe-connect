@@ -118,7 +118,7 @@ class TestTranslations(unittest.TestCase):
                     "dhe_unknown_weather_location_option",
                     "dhe_unknown_radio_source",
                     "dhe_no_radio_favorites",
-                    "dhe_unsupported_hvac_mode",
+                    "dhe_unsupported_operation_mode",
                 }
                 <= set(exceptions)
             )

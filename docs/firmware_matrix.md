@@ -36,7 +36,7 @@ Recommended per-entry marker groups:
 
 - pairing/setup
 - reconnect/offline recovery
-- climate + live water/power
+- water_heater + live water/power
 - timers
 - radio
 - weather
@@ -62,7 +62,7 @@ For every new or changed matrix row, capture at least:
 6. Coverage scope:
    - setup/pairing
    - reconnect/offline recovery
-   - climate and live water/power
+   - water_heater and live water/power
    - at least one timer path
    - optional feature groups (radio/weather/savings) when relevant
 7. Non-private notes on limitations or deviations.
@@ -113,7 +113,7 @@ the matrix interpretation conservative:
   - setup/pairing
   - repairs/reauth recovery
   - reconnect/offline recovery
-  - climate + live water/power
+  - climate + live water/power (platform used at the time)
   - timers
   - ODB ID `32` wellness runtime counter
   - radio/weather runtime behavior
@@ -126,7 +126,7 @@ the matrix interpretation conservative:
    diagnostics and the protocol-version entity when available.
 2. Run the normal repository checks and at least one Home Assistant smoke run
    against the device.
-3. Verify pairing, reconnect behavior, climate control, current water flow,
+3. Verify pairing, reconnect behavior, water_heater control, current water flow,
    current power, at least one timer path and the affected optional feature
    group if the test is meant to cover radio, weather or saving-monitor values.
 4. Add a row with the device family, firmware/web-app version, test status,

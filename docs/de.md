@@ -4,6 +4,15 @@ Inoffizielle Community-Integration fuer die lokale Anbindung kompatibler
 Stiebel-Eltron-DHE-Connect-Geraete. Das Icon ist eigenes Projekt-Artwork,
 nicht das Herstellerlogo.
 
+## Umstieg von v2.0.10
+
+Der Sollwert wird jetzt ueber `water_heater` statt `climate` gesteuert.
+Ein erneutes Pairing ist nicht erforderlich. Die neue Entitaets-ID steht auf
+der Geraeteseite. In Automationen, Skripten und Dashboards die alte ID ersetzen,
+zum Setzen der Temperatur `water_heater.set_temperature` verwenden und Abfragen
+auf `heat` zu `electric` aendern. Das bedeutet Heizfreigabe, nicht Wasserfluss.
+Eine Sollwertaenderung bei ausgeschalteter Heizung schaltet sie weiterhin ein.
+
 ## Voraussetzungen
 
 - Home Assistant `2026.10.4` oder neuer. Fuer HA `2026.10.1` bis `2026.10.3`
@@ -76,6 +85,8 @@ nicht einen weiteren Eintrag fuer dasselbe Geraet anlegen.
 ## Betrieb und Hilfe
 
 - Live-Werte und Steuerung laufen lokal ueber Socket.IO/Engine.IO.
+- Strompreis, Wasserpreis und CO2-Faktor lassen sich am DHE-Geraet unter
+  Konfiguration einstellen. Host und Port werden unter `Neu konfigurieren` geaendert.
 - Optionale Diagnose- und haeufig wechselnde Entitaeten nur bei Bedarf aktivieren.
 - Bei mehreren DHE-Geraeten Integrationsaktionen mit `entry_id` zuordnen.
 - Bei Problemen [Troubleshooting](troubleshooting.md) nutzen und bestehende

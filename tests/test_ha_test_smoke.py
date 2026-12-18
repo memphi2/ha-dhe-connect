@@ -110,7 +110,7 @@ class TestHaTestSmoke(unittest.TestCase):
                     "data": {
                         "entities": [
                             {
-                                "entity_id": "climate.dhe_connect",
+                                "entity_id": "water_heater.dhe_connect",
                                 "platform": "stiebel_dhe_connect",
                                 "disabled_by": None,
                             },
@@ -131,12 +131,12 @@ class TestHaTestSmoke(unittest.TestCase):
             entries = ha_test_smoke.load_entity_registry(config)
 
             self.assertEqual([entry.entity_id for entry in entries], [
-                "climate.dhe_connect",
                 "sensor.dhe_connect_debug",
+                "water_heater.dhe_connect",
             ])
             self.assertEqual(
                 ha_test_smoke.enabled_entity_ids(entries),
-                ["climate.dhe_connect"],
+                ["water_heater.dhe_connect"],
             )
             self.assertEqual(
                 ha_test_smoke.entity_registry_summary(entries),
@@ -183,8 +183,8 @@ class TestHaTestSmoke(unittest.TestCase):
                 db_path,
                 state_id=1,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
                 attributes={"connection_state": "connected"},
             )
             _insert_state(
@@ -217,8 +217,8 @@ class TestHaTestSmoke(unittest.TestCase):
             )
             entries = [
                 ha_test_smoke.EntityRegistryEntry(
-                    "climate.dhe_connect",
-                    "climate",
+                    "water_heater.dhe_connect",
+                    "water_heater",
                     "stiebel_dhe_connect",
                 ),
                 ha_test_smoke.EntityRegistryEntry(
@@ -259,8 +259,8 @@ class TestHaTestSmoke(unittest.TestCase):
                 db_path,
                 state_id=1,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
                 attributes={"connection_state": "connected"},
             )
             _insert_state(
@@ -273,7 +273,7 @@ class TestHaTestSmoke(unittest.TestCase):
 
             states = ha_test_smoke.load_latest_states(db_path, [])
 
-            self.assertEqual(list(states), ["climate.dhe_connect"])
+            self.assertEqual(list(states), ["water_heater.dhe_connect"])
 
     def test_state_health_skips_disabled_connection_sensor(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -283,14 +283,14 @@ class TestHaTestSmoke(unittest.TestCase):
                 db_path,
                 state_id=1,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
                 attributes={"connection_state": "connected"},
             )
             entries = [
                 ha_test_smoke.EntityRegistryEntry(
-                    "climate.dhe_connect",
-                    "climate",
+                    "water_heater.dhe_connect",
+                    "water_heater",
                     "stiebel_dhe_connect",
                 ),
                 ha_test_smoke.EntityRegistryEntry(
@@ -321,8 +321,8 @@ class TestHaTestSmoke(unittest.TestCase):
                 db_path,
                 state_id=1,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
                 attributes={"connection_state": "connected"},
             )
             _insert_state(
@@ -341,8 +341,8 @@ class TestHaTestSmoke(unittest.TestCase):
             )
             entries = [
                 ha_test_smoke.EntityRegistryEntry(
-                    "climate.dhe_connect",
-                    "climate",
+                    "water_heater.dhe_connect",
+                    "water_heater",
                     "stiebel_dhe_connect",
                 ),
                 ha_test_smoke.EntityRegistryEntry(
@@ -379,8 +379,8 @@ class TestHaTestSmoke(unittest.TestCase):
                 db_path,
                 state_id=1,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
                 attributes={"connection_state": "connected"},
             )
             _insert_state(
@@ -392,8 +392,8 @@ class TestHaTestSmoke(unittest.TestCase):
             )
             entries = [
                 ha_test_smoke.EntityRegistryEntry(
-                    "climate.dhe_connect",
-                    "climate",
+                    "water_heater.dhe_connect",
+                    "water_heater",
                     "stiebel_dhe_connect",
                 ),
                 ha_test_smoke.EntityRegistryEntry(
@@ -423,8 +423,8 @@ class TestHaTestSmoke(unittest.TestCase):
                 db_path,
                 state_id=1,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
                 attributes={"connection_state": "connected"},
             )
             _insert_state(
@@ -443,8 +443,8 @@ class TestHaTestSmoke(unittest.TestCase):
             )
             entries = [
                 ha_test_smoke.EntityRegistryEntry(
-                    "climate.dhe_connect",
-                    "climate",
+                    "water_heater.dhe_connect",
+                    "water_heater",
                     "stiebel_dhe_connect",
                 ),
                 ha_test_smoke.EntityRegistryEntry(
@@ -535,15 +535,15 @@ class TestHaTestSmoke(unittest.TestCase):
                 db_path,
                 state_id=1,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
             )
             _insert_state(
                 db_path,
                 state_id=2,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
             )
             _insert_state(
                 db_path,
@@ -555,14 +555,14 @@ class TestHaTestSmoke(unittest.TestCase):
 
             writes = ha_test_smoke.count_recorder_writes(
                 db_path,
-                ["climate.dhe_connect", "sensor.dhe_connect_reconnects"],
+                ["water_heater.dhe_connect", "sensor.dhe_connect_reconnects"],
                 after_state_id=1,
             )
 
             self.assertEqual(
                 writes,
                 {
-                    "climate.dhe_connect": 1,
+                    "water_heater.dhe_connect": 1,
                     "sensor.dhe_connect_reconnects": 1,
                 },
             )
@@ -957,7 +957,7 @@ class TestHaTestSmoke(unittest.TestCase):
                 config,
                 [
                     {
-                        "entity_id": "climate.dhe_connect",
+                        "entity_id": "water_heater.dhe_connect",
                         "platform": "stiebel_dhe_connect",
                         "disabled_by": None,
                     },
@@ -989,8 +989,8 @@ class TestHaTestSmoke(unittest.TestCase):
                 db_path,
                 state_id=1,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
                 attributes={"connection_state": "connected"},
             )
             _insert_state(
@@ -1055,7 +1055,7 @@ class TestHaTestSmoke(unittest.TestCase):
                 config,
                 [
                     {
-                        "entity_id": "climate.dhe_connect",
+                        "entity_id": "water_heater.dhe_connect",
                         "platform": "stiebel_dhe_connect",
                         "disabled_by": None,
                     },
@@ -1085,8 +1085,8 @@ class TestHaTestSmoke(unittest.TestCase):
                 db_path,
                 state_id=1,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
                 attributes={"connection_state": "connected"},
             )
             _insert_state(
@@ -1173,7 +1173,7 @@ class TestHaTestSmoke(unittest.TestCase):
                 config,
                 [
                     {
-                        "entity_id": "climate.dhe_connect",
+                        "entity_id": "water_heater.dhe_connect",
                         "platform": "stiebel_dhe_connect",
                         "disabled_by": "integration",
                     }
@@ -1183,8 +1183,8 @@ class TestHaTestSmoke(unittest.TestCase):
                 db_path,
                 state_id=1,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
                 attributes={"connection_state": "connected"},
             )
             (config / "home-assistant.log").write_text(
@@ -1213,7 +1213,7 @@ class TestHaTestSmoke(unittest.TestCase):
                 config,
                 [
                     {
-                        "entity_id": "climate.dhe_connect",
+                        "entity_id": "water_heater.dhe_connect",
                         "platform": "stiebel_dhe_connect",
                         "disabled_by": None,
                     },
@@ -1234,8 +1234,8 @@ class TestHaTestSmoke(unittest.TestCase):
                 db_path,
                 state_id=1,
                 metadata_id=1,
-                entity_id="climate.dhe_connect",
-                state="heat",
+                entity_id="water_heater.dhe_connect",
+                state="electric",
                 attributes={"connection_state": "connected"},
             )
             _insert_state(

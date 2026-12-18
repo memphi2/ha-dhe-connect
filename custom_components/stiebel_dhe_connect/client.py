@@ -718,10 +718,7 @@ class DHEClient(
                 await self._handle_runtime_event(event)
             if self._has_runtime_startup_proof():
                 return
-        raise DHEAuthError(
-            "DHE authenticated but did not return startup values; "
-            "reauthentication is required"
-        )
+        raise DHEError("DHE authenticated but did not return startup values in time")
 
     def _has_runtime_startup_proof(self) -> bool:
         """Return whether the authenticated runtime session produced DHE data."""

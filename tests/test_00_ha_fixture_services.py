@@ -27,28 +27,29 @@ pytestmark = pytest.mark.asyncio
 
 
 @pytest.mark.parametrize("temperature", ["nan", "inf", "-inf"])
-async def test_climate_service_rejects_nonfinite_temperature(temperature: str) -> None:
+async def test_water_heater_service_rejects_nonfinite_temperature(temperature: str) -> None:
     """HA's service schema must not turn invalid input into a heating command."""
-    from homeassistant.components.climate import HVACMode
-    from homeassistant.components.climate.services import (
+    import probatio
+    from homeassistant.components.water_heater.services import (
         SET_TEMPERATURE_SCHEMA,
         _async_service_temperature_set,
     )
+    from homeassistant.const import STATE_OFF
     from homeassistant.util.unit_system import METRIC_SYSTEM
 
     _clear_loaded_integration_modules()
-    module = importlib.import_module(f"custom_components.{DOMAIN}.climate")
+    module = importlib.import_module(f"custom_components.{DOMAIN}.water_heater")
     client = types.SimpleNamespace(
         host="example.invalid", port=8443, available=True, last_device_info={},
         set_temperature=AsyncMock(), set_water_heating_enabled=AsyncMock(),
     )
-    entity = module.StiebelDHEClimate(
+    entity = module.StiebelDHEWaterHeater(
         types.SimpleNamespace(data={}, options={}), "finite-test", "Test", client,
     )
     entity.hass = types.SimpleNamespace(config=types.SimpleNamespace(units=METRIC_SYSTEM))
-    entity._attr_hvac_mode = HVACMode.OFF
+    entity._attr_current_operation = STATE_OFF
     entity._water_heating_enabled = False
-    data = SET_TEMPERATURE_SCHEMA({"entity_id": "climate.test", "temperature": temperature})
+    data = probatio.Schema(SET_TEMPERATURE_SCHEMA)({"temperature": temperature})
     with pytest.raises(HomeAssistantError):
         await _async_service_temperature_set(entity, types.SimpleNamespace(data=data))
     client.set_temperature.assert_not_called()
@@ -113,17 +114,17 @@ async def test_multiple_entries_keep_services_and_unique_ids_separate() -> None:
             await hass.async_block_till_done()
 
         registry = er.async_get(hass)
-        climate_entries = [
+        water_heater_entries = [
             entity
             for entity in er.async_entries_for_config_entry(registry, entry_one.entry_id)
             + er.async_entries_for_config_entry(registry, entry_two.entry_id)
-            if entity.domain == "climate"
+            if entity.domain == "water_heater"
         ]
-        unique_ids = {entity.unique_id for entity in climate_entries}
+        unique_ids = {entity.unique_id for entity in water_heater_entries}
 
         assert entry_one.state is ConfigEntryState.LOADED
         assert entry_two.state is ConfigEntryState.LOADED
-        assert len(climate_entries) == 2
+        assert len(water_heater_entries) == 2
         assert len(unique_ids) == 2
         assert any(entry_one.entry_id in unique_id for unique_id in unique_ids)
         assert any(entry_two.entry_id in unique_id for unique_id in unique_ids)

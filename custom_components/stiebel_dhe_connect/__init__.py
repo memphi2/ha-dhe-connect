@@ -792,3 +792,24 @@ def _resolve_runtime(
         "Multiple DHE Connect devices are configured; set entry_id in the service call.",
         translation_key="dhe_entry_id_required",
     )
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool | None:
+    """Promote legacy connection overrides without losing their token sources."""
+    if entry.version != 1 or entry.minor_version > 2:
+        if HA_2026_11:
+            raise ConfigEntryError("Unsupported DHE config entry version")
+        return False
+    if entry.minor_version < 2:
+        overrides = {key: entry.options[key] for key in (CONF_HOST, CONF_PORT) if key in entry.options}
+        if overrides:
+            target = _entry_target_or_raise(entry)
+            await async_migrate_legacy_token_files(
+                hass, entry, _legacy_token_files_for_entry(entry, target, target),
+            )
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, **overrides},
+            options={k: v for k, v in entry.options.items() if k not in overrides},
+            minor_version=2,
+        )
+    return None if HA_2026_11 else True

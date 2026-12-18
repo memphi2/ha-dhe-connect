@@ -215,9 +215,7 @@ def test_release_workflow_requires_tag_validation_and_scoped_write_access():
     }
     assert validation["on"]["workflow_call"] == ""
     assert validation["on"]["push"] == {"branches": ["main"]}
-    assert validation["jobs"]["home-assistant-latest"]["if"] == (
-        "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.workflow == 'Validate'"
-    )
+    assert "if" not in validation["jobs"]["home-assistant-latest"]
     job = workflow["jobs"]["publish"]
     assert job["needs"] == "validation"
     assert "if" not in job and "continue-on-error" not in job

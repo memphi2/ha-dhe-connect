@@ -57,15 +57,7 @@ from .config_flow_discovery import (
 )
 from .config_flow_scan_state import SetupScanState
 from .config_flow_schemas import (
-    ATTR_CO2_EMISSION,
-    ATTR_ELECTRICITY_PRICE,
-    ATTR_WATER_PRICE,
-)
-from .config_flow_schemas import (
     apply_suggested_values_to_schema as _apply_suggested_values_to_schema,
-)
-from .config_flow_schemas import (
-    device_settings_defaults as _device_settings_defaults,
 )
 from .config_flow_schemas import (
     internal_scald_protection_options as _internal_scald_protection_options,
@@ -188,16 +180,12 @@ from .token_storage import (
 _LOGGER = logging.getLogger(__name__)
 
 __all__ = [
-    "ATTR_CO2_EMISSION",
-    "ATTR_ELECTRICITY_PRICE",
-    "ATTR_WATER_PRICE",
     "StiebelDHEConnectConfigFlow",
     "_apply_validation_error",
     "_async_preserve_token_for_retarget",
     "_can_connect",
     "_connection_data_from_user_input",
     "_connection_options_for_entry",
-    "_device_settings_defaults",
     "_is_target_used_by_other_entry",
 ]
 
@@ -399,6 +387,7 @@ class StiebelDHEConnectConfigFlow(
     """Handle a config flow for DHE Connect."""
 
     VERSION = 1
+    MINOR_VERSION = 2
     _pending_setup_data: dict[str, Any] | None
     _setup_scan: SetupScanState
 
@@ -1276,6 +1265,7 @@ class StiebelDHEConnectConfigFlow(
                         )
                     self.hass.config_entries.async_update_entry(
                         entry,
+                        data={**entry.data, CONF_HOST: host, CONF_PORT: port},
                         options=_connection_options_for_entry(entry, data),
                     )
                     return self.async_abort(reason="reconfigure_successful")

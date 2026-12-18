@@ -22,9 +22,9 @@ class TestCheckDeprecations(unittest.TestCase):
 
             self.assertEqual(check_deprecations.find_deprecation_issues([path]), [])
 
-    def test_climate_temperature_api_rejects_legacy_not_step(self) -> None:
+    def test_water_heater_temperature_api_rejects_legacy_not_step(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
-            path = Path(temp_dir) / "climate.py"
+            path = Path(temp_dir) / "water_heater.py"
             path.write_text(
                 "_attr_temperature_unit = unit\n"
                 "self._attr_target_temperature = 40\n"

@@ -265,7 +265,7 @@ class StiebelDHEText(StiebelDHEBaseText):
 class StiebelDHEControlUnitNameText(StiebelDHEBaseText):
     """Writable DHE device/control-unit name."""
 
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_native_min = 1
     _attr_native_max = CONTROLUNIT_NAME_MAX_LENGTH
     _attr_mode = TextMode.TEXT

@@ -13,7 +13,7 @@ DEFAULT_PORT = 8443
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
-    Platform.CLIMATE,
+    Platform.WATER_HEATER,
     Platform.MEDIA_PLAYER,
     Platform.WEATHER,
     Platform.SENSOR,

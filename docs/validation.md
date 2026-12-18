@@ -11,7 +11,7 @@ The commands here are development/release checks, not a user setup requirement.
 Release tags enter through `.github/workflows/release.yml`, which calls the same
 validation workflow before publishing. The validation workflow does not also
 subscribe directly to tags, avoiding duplicate runs. The latest-HA drift job
-runs only through scheduled/manual Validate runs, not manual Release retries.
+runs on every validation, including pull requests and releases.
 Publication requires a
 stable HA baseline and dated release notes, verifies downloaded draft assets
 before publication, then repeats the remote checks. See [release_process.md](release_process.md).
@@ -50,7 +50,7 @@ fixture tests ahead of tests that temporarily load stub-backed modules.
 | Minimum supported Home Assistant version | `2026.10.4` |
 | Baseline Home Assistant fixture | `requirements-ha.txt` (core and matching test helpers) |
 | Minimum-version fixture | `requirements-ha-202610.txt` (core and matching legacy test helpers) |
-| Home Assistant drift check | Monthly scheduled and manual latest-HA validation |
+| Home Assistant drift check | Latest stable on every validation run |
 | Python validation runtime | `3.14` |
 | Runtime dependency baseline | Supplied by the pinned Home Assistant core |
 | Marketplace metadata | `hacs.json` declares `homeassistant: 2026.10.4` |
@@ -108,7 +108,7 @@ downloader is introduced. See the
 
 ## Stable HA Baseline
 
-HA 2026.10.4 remains supported. `requirements-ha.txt` pins stable HA 2026.11.0
+HA 2026.10.4 remains supported. `requirements-ha.txt` pins a reproducible stable release
 and the official test helpers from that release's core commit.
 
 For future baseline updates, change both pins together. Install `requirements.txt`
@@ -136,7 +136,7 @@ does not unlock publication. Unavailable metadata or a mismatched installed
 environment fails the gate, rather than accepting the requirement text as
 evidence of a tested release.
 
-HA 2026.11 uses native climate temperatures, in-place entity ID changes and
+HA 2026.11 uses native water_heater temperatures, in-place entity ID changes and
 exception-based config-entry setup/unload. A small compatibility adapter exposes
 the same temperatures on HA 2026.10, preserves its boolean setup/unload results
 and cleans up Repairs when an entry is removed. Both versions test unit
@@ -195,7 +195,7 @@ tags, along with the repository guards and the longer loopback soak below.
 Working branches without a PR use manual dispatch or the local commands above.
 New PR updates cancel obsolete runs for that PR without cancelling main, tag,
 scheduled or manually dispatched runs. The HA 2026.10 compatibility path remains
-covered alongside the stable HA 2026.11 baseline.
+covered alongside the stable HA baseline.
 
 ## Loopback Runtime Soak
 
@@ -230,7 +230,7 @@ limits are 512 KiB integration allocations, 8 MiB total traced allocations and
 real device/firmware remains leak-free over days. Longer idle windows can be
 requested with `--idle-seconds`.
 
-The monthly/manual latest-HA job also runs the longer isolated command above
+The latest-HA job also runs the longer isolated command above
 (without keeping a JSON artifact); its numeric summary is written to the job log.
 
 ## Optional Live/Lab Gates

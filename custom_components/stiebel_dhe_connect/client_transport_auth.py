@@ -150,14 +150,6 @@ class DHEClientTransportAuthMixin:
             self._event_packet("authenticate", {"token": token}),
         )
 
-    def _raise_closed_auth_session(self, *, using_stored_token: bool) -> None:
-        """Raise the appropriate auth/session error for a closed socket."""
-        if using_stored_token:
-            raise DHEAuthError(
-                "Stored DHE token was not accepted; reauthentication is required"
-            )
-        raise DHESessionClosed("DHE closed Socket.IO session during authentication")
-
     async def _handle_authenticated_event(
         self,
         ctx: DHESession,
@@ -286,7 +278,7 @@ class DHEClientTransportAuthMixin:
             while time.monotonic() < deadline and not self._stopped.is_set():
                 for event in await self._read_polling_events_once(ctx):
                     if event.name == "__closed":
-                        self._raise_closed_auth_session(using_stored_token=using_stored_token)
+                        raise DHESessionClosed("DHE closed Socket.IO session during authentication")
                     if self._is_token_response_event(event):
                         await self._handle_auth_token_response(ctx, str(event.data))
                     elif event.name == "authenticated":
@@ -317,10 +309,6 @@ class DHEClientTransportAuthMixin:
             if authenticated_received and self._require_pairing_confirmation:
                 raise DHEError(
                     "Authenticated, but DHE pairing confirmation was not completed in time"
-                )
-            if using_stored_token:
-                raise DHEAuthError(
-                    "Stored DHE token was not accepted; reauthentication is required"
                 )
             raise DHEError("Auth timeout: no authenticated event received")
         except asyncio.CancelledError:

@@ -129,7 +129,7 @@ refresh_interval: 60
 type: entities
 title: DHE Connect
 entities:
-  - climate.dhe_connect
+  - water_heater.dhe_connect
   - sensor.dhe_connect_connection_state
   - sensor.dhe_connect_current_power
   - sensor.dhe_connect_current_water_flow

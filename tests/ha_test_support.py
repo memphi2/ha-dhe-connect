@@ -552,7 +552,7 @@ async def _assert_entry_setup_and_unload(
     assert start_task is not None
     assert not start_task.done()
     assert hass.services.has_service(DOMAIN, "search_weather_location")
-    assert hass.states.get("climate.fixture_dhe_water_heating") is not None
+    assert hass.states.get("water_heater.fixture_dhe_water_heating") is not None
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

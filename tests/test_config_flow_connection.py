@@ -86,8 +86,8 @@ def test_connection_options_for_entry_merges_existing_options() -> None:
     )
 
     assert merged["keep"] == "value"
-    assert merged[CONF_HOST] == "new-dhe.local"
-    assert merged[CONF_PORT] == 9443
+    assert CONF_HOST not in merged
+    assert CONF_PORT not in merged
 
 
 async def test_async_preserve_token_for_retarget_migrates_existing_token(

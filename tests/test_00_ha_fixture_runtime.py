@@ -48,7 +48,7 @@ async def test_fixture_uses_real_executor_threads() -> None:
 
 
 
-async def test_entity_id_changes_keep_subscriptions_and_native_climate_state(
+async def test_entity_id_changes_keep_subscriptions_and_native_water_heater_state(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Rename live entities with balanced callbacks and correct temperature units."""
@@ -60,7 +60,7 @@ async def test_entity_id_changes_keep_subscriptions_and_native_climate_state(
     from homeassistant.helpers.entity import Entity
 
     for module_name in (
-        "binary_sensor", "button", "climate", "media_player", "number", "select",
+        "binary_sensor", "button", "water_heater", "media_player", "number", "select",
         "sensor", "sensor_diagnostics", "switch", "text", "weather",
     ):
         module = importlib.import_module(f"custom_components.{DOMAIN}.{module_name}")
@@ -116,36 +116,45 @@ async def test_entity_id_changes_keep_subscriptions_and_native_climate_state(
                 assert hass.states.get(new_id) is not None
         assert {key: Counter(value) for key, value in client.callbacks.items()} == callbacks
 
-        climate = next(entity for entity in entities if entity.entity_id.startswith("climate."))
+        water_heater = next(entity for entity in entities if entity.entity_id.startswith("water_heater."))
         from homeassistant.const import UnitOfTemperature
 
         if integration.HA_2026_11:
-            assert climate.native_temperature_unit == UnitOfTemperature.CELSIUS
-            assert climate.native_current_temperature is None
+            assert water_heater.native_temperature_unit == UnitOfTemperature.CELSIUS
+            assert water_heater.native_current_temperature is None
         else:
-            assert climate.temperature_unit == UnitOfTemperature.CELSIUS
-            assert climate.current_temperature is None
+            assert water_heater.temperature_unit == UnitOfTemperature.CELSIUS
+            assert water_heater.current_temperature is None
         assert not any(
-            key in climate.__dict__
+            key in water_heater.__dict__
             for key in ("_attr_temperature_unit", "_attr_target_temperature", "_attr_current_temperature")
         )
         hass.config.units = US_CUSTOMARY_SYSTEM
         for callback_fn in tuple(client.callbacks["setpoint"]):
             callback_fn(40.0)
         await hass.async_block_till_done()
-        state = hass.states.get(climate.entity_id)
+        state = hass.states.get(water_heater.entity_id)
         assert state is not None
         assert state.attributes["temperature"] == 104.0
         if integration.HA_2026_11:
             assert state.attributes["temperature_unit"] == UnitOfTemperature.FAHRENHEIT
         else:
             assert hass.config.units.temperature_unit == UnitOfTemperature.FAHRENHEIT
-        assert climate._attr_native_target_temperature == 40.0
+        assert water_heater._attr_native_target_temperature == 40.0
         await hass.services.async_call(
-            "climate", "set_temperature",
-            {"entity_id": climate.entity_id, "temperature": 100.4}, blocking=True,
+            "water_heater", "set_temperature",
+            {"entity_id": water_heater.entity_id, "temperature": 100.4}, blocking=True,
         )
         assert client.temperature_calls[-1] == pytest.approx(38.0)
+        assert not any(e.entity_id.startswith("climate.") for e in entities)
+        with patch.object(client, "set_water_heating_enabled", create=True,
+                          new=AsyncMock(side_effect=[False, True])) as enable:
+            for action, expected in (("turn_off", "off"), ("turn_on", "electric")):
+                await hass.services.async_call(
+                    "water_heater", action, {"entity_id": water_heater.entity_id}, blocking=True
+                )
+                assert hass.states.get(water_heater.entity_id).state == expected
+            assert [call.args for call in enable.await_args_list] == [(False,), (True,)]
         assert not any(
             "deprecated" in record.message.lower()
             and record.name.startswith(f"custom_components.{DOMAIN}")
@@ -211,8 +220,8 @@ async def test_entry_setup_raises_not_ready_when_target_unreachable() -> None:
 
 
 
-async def test_entry_setup_falls_back_to_original_data_target() -> None:
-    """Use original Zeroconf IP data if an option hostname cannot be reached."""
+async def test_entry_setup_uses_only_migrated_target() -> None:
+    """A migrated entry never connects to the superseded IP address."""
     _clear_loaded_integration_modules()
     integration = importlib.import_module(f"custom_components.{DOMAIN}")
     async with _async_test_home_assistant() as hass:
@@ -234,7 +243,7 @@ async def test_entry_setup_falls_back_to_original_data_target() -> None:
             },
         )
 
-        can_connect = AsyncMock(side_effect=[False, True])
+        can_connect = AsyncMock(return_value=True)
         with (
             patch.object(integration, "DHEClient", return_value=client) as client_cls,
             patch.object(integration, "_async_can_connect", can_connect),
@@ -247,12 +256,8 @@ async def test_entry_setup_falls_back_to_original_data_target() -> None:
             "dhe-ja06.local",
             DEFAULT_PORT,
         )
-        assert can_connect.await_args_list[1].args == (
-            hass,
-            "192.0.2.124",
-            DEFAULT_PORT,
-        )
-        assert client_cls.call_args.kwargs["host"] == "192.0.2.124"
+        can_connect.assert_awaited_once()
+        assert client_cls.call_args.kwargs["host"] == "dhe-ja06.local"
         assert client.start_called
 
         assert await hass.config_entries.async_unload(entry.entry_id)
@@ -604,6 +609,26 @@ async def test_runtime_callbacks_update_sensor_states_with_real_hass_fixture() -
             await hass.async_block_till_done()
 
         water_flow_entity = _entity_id_for_key(hass, entry.entry_id, "sensor", "water_flow")
+        registry = er.async_get(hass)
+        for domain, key, category in (
+            ("text", "controlunit_name", "config"),
+            ("switch", "child_safety_active", "config"),
+            ("number", "electricity_price", "config"),
+            ("number", "water_price", "config"),
+            ("number", "co2_emission", "config"),
+            ("button", "repair_pairing", "config"),
+            ("button", "disconnect_radio_pairing", "config"),
+            ("button", "delete_temperature_memory_3", "config"),
+            ("button", "temperature_memory_1", None),
+        ):
+            item = registry.async_get(_entity_id_for_key(hass, entry.entry_id, domain, key))
+            assert item.entity_category == category, item.entity_id
+        for key in ("brush_timer_duration", "shower_timer_duration"):
+            item = registry.async_get(_entity_id_for_key(hass, entry.entry_id, "number", key))
+            assert item.original_device_class == "duration"
+        descriptions = importlib.import_module(f"custom_components.{DOMAIN}.sensor_descriptions")
+        for key in ("last_usage_water", "last_usage_energy"):
+            assert next(d for d in descriptions.SENSOR_DESCRIPTIONS if d.key == key).state_class is None
         reconnect_entity = _entity_id_for_key(
             hass,
             entry.entry_id,
@@ -641,7 +666,7 @@ async def test_runtime_callbacks_update_sensor_states_with_real_hass_fixture() -
 
 
 
-async def test_availability_updates_climate_state_with_real_hass_fixture() -> None:
+async def test_availability_updates_water_heater_state_with_real_hass_fixture() -> None:
     """Verify runtime availability callbacks update HA entity state."""
     _clear_loaded_integration_modules()
     integration = importlib.import_module(f"custom_components.{DOMAIN}")
@@ -663,7 +688,7 @@ async def test_availability_updates_climate_state_with_real_hass_fixture() -> No
             assert await hass.config_entries.async_setup(entry.entry_id)
             await hass.async_block_till_done()
 
-        entity_id = "climate.availability_fixture_dhe_water_heating"
+        entity_id = "water_heater.availability_fixture_dhe_water_heating"
         state = hass.states.get(entity_id)
         assert state is not None
         assert state.state != "unavailable"

@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -70,6 +71,7 @@ STATIC_BUTTON_DESCRIPTIONS: tuple[StiebelDHEButtonEntityDescription, ...] = (
     StiebelDHEButtonEntityDescription(
         key="repair_pairing",
         translation_key="repair_pairing",
+        entity_category=EntityCategory.CONFIG,
         method="repair_pairing",
         icon="mdi:refresh",
         entity_registry_enabled_default=False,
@@ -81,6 +83,7 @@ STATIC_BUTTON_DESCRIPTIONS: tuple[StiebelDHEButtonEntityDescription, ...] = (
     StiebelDHEButtonEntityDescription(
         key="disconnect_radio_pairing",
         translation_key="disconnect_radio_pairing",
+        entity_category=EntityCategory.CONFIG,
         method="disconnect_radio_pairing",
         icon="mdi:speaker-bluetooth",
         entity_registry_enabled_default=False,
@@ -135,6 +138,7 @@ def _temperature_memory_button_descriptions(
             StiebelDHEButtonEntityDescription(
                 key=f"delete_temperature_memory_{slot}",
                 translation_key=f"delete_temperature_memory_{slot}",
+                entity_category=EntityCategory.CONFIG,
                 method="delete_temperature_memory",
                 method_args=(slot,),
                 icon="mdi:trash-can-outline",
