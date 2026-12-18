@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -83,6 +84,7 @@ ODB_SWITCHES: tuple[StiebelDHEODBSwitchDescription, ...] = (
     StiebelDHEODBSwitchDescription(
         key="child_safety_active",
         translation_key="child_safety_active",
+        entity_category=EntityCategory.CONFIG,
         icon="mdi:thermometer-check",
         measurement_id=ID_CHILD_SAFETY_ACTIVE,
         turn_on_setter="set_child_safety_active",

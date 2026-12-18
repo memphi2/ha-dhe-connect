@@ -140,7 +140,6 @@ jobs:
 
   home-assistant-latest:
     name: Home Assistant latest
-    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.workflow == 'Validate'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

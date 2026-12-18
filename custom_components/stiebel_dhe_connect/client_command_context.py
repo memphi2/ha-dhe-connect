@@ -67,6 +67,10 @@ class DHEClientConnectionContext(Protocol):
 class DHEClientCommandContext(Protocol):
     """Runtime/transport surface required by command mixins."""
 
+    def _publish_price(self, odb_id: int, *, force_update: bool = False) -> None: ...
+
+    def _invalidate_price(self, odb_id: int) -> None: ...
+
     _last_measurements: dict[int, MeasurementValue]
     _last_measurement_attributes: dict[int, dict[str, Any]]
     _last_radio_state: dict[str, Any]

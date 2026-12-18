@@ -45,13 +45,19 @@ from .entity_state_helpers import (
 )
 from .protocol import (
     BRUSH_TIMER_PATH,
+    CO2_EMISSION_MAX,
+    ELECTRICITY_PRICE_MAX,
     ID_BATH_FILL_TARGET_VOLUME,
     ID_BRUSH_TIMER_DURATION,
     ID_CHILD_SAFETY_TEMPERATURE_LIMIT,
+    ID_CO2_EMISSION,
     ID_ECO_FLOW_LIMIT,
+    ID_ELECTRICITY_PRICE,
     ID_SHOWER_TIMER_DURATION,
+    ID_WATER_PRICE,
     SHOWER_TIMER_PATH,
     TEMPERATURE_MEMORY_SLOT_MEASUREMENTS,
+    WATER_PRICE_MAX,
 )
 from .runtime_helpers import get_runtime_data
 
@@ -72,6 +78,27 @@ class StiebelDHENumberEntityDescription(NumberEntityDescription):
 
 
 STATIC_NUMBER_DESCRIPTIONS: tuple[StiebelDHENumberEntityDescription, ...] = (
+    StiebelDHENumberEntityDescription(
+        key="electricity_price", translation_key="electricity_price",
+        native_unit_of_measurement="EUR/kWh",
+        native_min_value=0, native_max_value=ELECTRICITY_PRICE_MAX,
+        native_step=0.01, mode=NumberMode.BOX,
+        odb_id=ID_ELECTRICITY_PRICE,
+    ),
+    StiebelDHENumberEntityDescription(
+        key="water_price", translation_key="water_price",
+        native_unit_of_measurement="EUR/m³",
+        native_min_value=0, native_max_value=WATER_PRICE_MAX,
+        native_step=0.01, mode=NumberMode.BOX,
+        odb_id=ID_WATER_PRICE,
+    ),
+    StiebelDHENumberEntityDescription(
+        key="co2_emission", translation_key="co2_emission",
+        native_unit_of_measurement="kg/kWh",
+        native_min_value=0, native_max_value=CO2_EMISSION_MAX,
+        native_step=0.001, mode=NumberMode.BOX,
+        odb_id=ID_CO2_EMISSION,
+    ),
     StiebelDHENumberEntityDescription(
         key="bath_fill_target_volume",
         translation_key="bath_fill_target_volume",
@@ -109,6 +136,7 @@ STATIC_NUMBER_DESCRIPTIONS: tuple[StiebelDHENumberEntityDescription, ...] = (
         key="brush_timer_duration",
         translation_key="brush_timer_duration",
         native_unit_of_measurement=UnitOfTime.SECONDS,
+        device_class=NumberDeviceClass.DURATION,
         icon="mdi:toothbrush",
         native_min_value=TIMER_DURATION_MIN_SECONDS,
         native_max_value=TIMER_DURATION_MAX_SECONDS,
@@ -122,6 +150,7 @@ STATIC_NUMBER_DESCRIPTIONS: tuple[StiebelDHENumberEntityDescription, ...] = (
         key="shower_timer_duration",
         translation_key="shower_timer_duration",
         native_unit_of_measurement=UnitOfTime.SECONDS,
+        device_class=NumberDeviceClass.DURATION,
         icon="mdi:timer-edit",
         native_min_value=TIMER_DURATION_MIN_SECONDS,
         native_max_value=TIMER_DURATION_MAX_SECONDS,
@@ -420,6 +449,12 @@ class StiebelDHENumber(StiebelDHEEntityMixin, RestoreNumber):
                 )
             elif self.entity_description.odb_id == ID_ECO_FLOW_LIMIT:
                 confirmed = await self._client.set_eco_flow_limit(client_value)
+            elif self.entity_description.odb_id == ID_ELECTRICITY_PRICE:
+                confirmed = await self._client.set_electricity_price(client_value)
+            elif self.entity_description.odb_id == ID_WATER_PRICE:
+                confirmed = await self._client.set_water_price(client_value)
+            elif self.entity_description.odb_id == ID_CO2_EMISSION:
+                confirmed = await self._client.set_co2_emission(client_value)
             elif self.entity_description.odb_id == ID_BRUSH_TIMER_DURATION:
                 confirmed = await self._client.set_brush_timer_duration_minutes(
                     client_value

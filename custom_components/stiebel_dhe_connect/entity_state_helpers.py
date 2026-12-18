@@ -115,7 +115,7 @@ def bounded_child_safety_temperature_limit(
     )
 
 
-def climate_max_temperature(
+def water_heater_max_temperature(
     *,
     internal_scald_protection: Any,
     child_safety_active: bool | None,
@@ -123,7 +123,7 @@ def climate_max_temperature(
     minimum: float = 20.0,
     maximum: float = 60.0,
 ) -> float:
-    """Return the Climate max temperature from Tmax and child-safety limits."""
+    """Return the WaterHeater max temperature from Tmax and child-safety limits."""
     max_temp = child_safety_temperature_limit_max(
         internal_scald_protection,
         maximum=maximum,

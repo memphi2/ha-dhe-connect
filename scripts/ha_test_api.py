@@ -18,7 +18,6 @@ from typing import Any
 
 try:
     from scripts.ha_test_api_smokes import (
-        DEFAULT_CLIMATE_ENTITY,
         DEFAULT_RADIO_AUTO_OFF_SECONDS,
         DEFAULT_RADIO_ENTITY,
         DEFAULT_TIMER_DURATION_ENTITY,
@@ -27,6 +26,7 @@ try:
         DEFAULT_TIMER_SMOKE_EXPIRY_GRACE_SECONDS,
         DEFAULT_TIMER_SMOKE_OBSERVE_SECONDS,
         DEFAULT_TIMER_SWITCH_ENTITY,
+        DEFAULT_WATER_HEATER_ENTITY,
         _timer_state_seconds,
         result_prefix,
         run_entity_smoke,
@@ -39,7 +39,6 @@ try:
     )
 except ModuleNotFoundError:
     from ha_test_api_smokes import (
-        DEFAULT_CLIMATE_ENTITY,
         DEFAULT_RADIO_AUTO_OFF_SECONDS,
         DEFAULT_RADIO_ENTITY,
         DEFAULT_TIMER_DURATION_ENTITY,
@@ -48,6 +47,7 @@ except ModuleNotFoundError:
         DEFAULT_TIMER_SMOKE_EXPIRY_GRACE_SECONDS,
         DEFAULT_TIMER_SMOKE_OBSERVE_SECONDS,
         DEFAULT_TIMER_SWITCH_ENTITY,
+        DEFAULT_WATER_HEATER_ENTITY,
         _timer_state_seconds,
         result_prefix,
         run_entity_smoke,
@@ -61,7 +61,6 @@ except ModuleNotFoundError:
 
 
 __all__ = [
-    "DEFAULT_CLIMATE_ENTITY",
     "DEFAULT_RADIO_AUTO_OFF_SECONDS",
     "DEFAULT_RADIO_ENTITY",
     "DEFAULT_TIMER_DURATION_ENTITY",
@@ -70,6 +69,7 @@ __all__ = [
     "DEFAULT_TIMER_SMOKE_EXPIRY_GRACE_SECONDS",
     "DEFAULT_TIMER_SMOKE_OBSERVE_SECONDS",
     "DEFAULT_TIMER_SWITCH_ENTITY",
+    "DEFAULT_WATER_HEATER_ENTITY",
     "AuthToken",
     "HomeAssistantApi",
     "TokenCleanupResult",
@@ -555,7 +555,7 @@ def _parse_args() -> argparse.Namespace:
         help="Seconds to wait after restart request before polling HA online.",
     )
     parser.add_argument("--service-smoke", action="store_true")
-    parser.add_argument("--climate-entity", default=DEFAULT_CLIMATE_ENTITY)
+    parser.add_argument("--water-heater-entity", default=DEFAULT_WATER_HEATER_ENTITY)
     parser.add_argument("--radio-entity", default=DEFAULT_RADIO_ENTITY)
     parser.add_argument("--entity-smoke", action="store_true")
     parser.add_argument("--timer-smoke", action="store_true")
@@ -682,7 +682,7 @@ def main() -> int:
                     results = run_service_smoke(
                         api,
                         access_token,
-                        climate_entity=args.climate_entity,
+                        water_heater_entity=args.water_heater_entity,
                         radio_entity=args.radio_entity,
                         radio_auto_off_seconds=args.radio_auto_off_seconds,
                     )

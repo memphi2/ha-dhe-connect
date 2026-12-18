@@ -1,14 +1,14 @@
-"""Climate platform for DHE Connect."""
+"""WaterHeater platform for DHE Connect."""
 
 from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.climate import ClimateEntity
-from homeassistant.components.climate.const import ClimateEntityFeature, HVACMode
+from homeassistant.components.water_heater import STATE_ELECTRIC, WaterHeaterEntity
+from homeassistant.components.water_heater.const import WaterHeaterEntityFeature
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
+from homeassistant.const import ATTR_TEMPERATURE, STATE_OFF, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -25,8 +25,8 @@ from .entity_state_helpers import (
     CONF_INTERNAL_SCALD_PROTECTION,
     bounded_child_safety_temperature_limit,
     clamp_temperature,
-    climate_max_temperature,
     normalize_internal_scald_protection,
+    water_heater_max_temperature,
 )
 from .ha_compat import HA_2026_11
 from .protocol import (
@@ -47,10 +47,10 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up the climate entity from a config entry."""
+    """Set up the water_heater entity from a config entry."""
     runtime = get_runtime_data(hass, entry)
     async_add_entities([
-        StiebelDHEClimate(
+        StiebelDHEWaterHeater(
             entry=entry,
             entry_id=entry.entry_id,
             name=runtime.name,
@@ -59,21 +59,19 @@ async def async_setup_entry(
     ])
 
 
-class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
+class StiebelDHEWaterHeater(StiebelDHEEntityMixin, WaterHeaterEntity):
     """DHE setpoint entity with persistent local WebSocket session."""
 
-    # Keep explicit turn_on/turn_off handling under integration control.
-    _enable_turn_on_off_backwards_compatibility = False
     _attr_has_entity_name = True
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_native_current_temperature: float | None = None
     _attr_supported_features = (
-        ClimateEntityFeature.TARGET_TEMPERATURE
-        | ClimateEntityFeature.TURN_ON
-        | ClimateEntityFeature.TURN_OFF
+        WaterHeaterEntityFeature.TARGET_TEMPERATURE
+        | WaterHeaterEntityFeature.OPERATION_MODE
+        | WaterHeaterEntityFeature.ON_OFF
     )
-    _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]  # noqa: RUF012
-    _attr_hvac_mode = HVACMode.HEAT
+    _attr_operation_list = [STATE_ELECTRIC, STATE_OFF]  # noqa: RUF012
+    _attr_current_operation: str | None = None
     _attr_min_temp = 20.0
     _attr_max_temp = 60.0
     _attr_target_temperature_step = 0.5
@@ -172,7 +170,7 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
             )
         )
         self._sync_temperatures_from_measurements()
-        self._sync_hvac_mode_from_measurements()
+        self._sync_operation_mode_from_measurements()
         self._sync_max_temperature_from_measurements()
         if self._client.last_setpoint is not None:
             self._attr_native_target_temperature = self._client.last_setpoint
@@ -186,11 +184,11 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
     def _handle_setpoint_update(self, value: float) -> None:
         """Handle setpoint updates from the persistent client."""
         self._attr_native_target_temperature = value
-        if self._attr_hvac_mode != HVACMode.OFF:
+        if self._attr_current_operation != STATE_OFF:
             self._target_before_heating_off = value
         self._attr_available = True
         self._connection_state = "connected"
-        self._write_climate_state()
+        self._write_water_heater_state()
 
     @callback
     def _handle_measurement_update(self, odb_id: int, value: MeasurementValue) -> None:
@@ -204,8 +202,8 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
             self._outlet_temperature = self._coerce_temperature(value)
         elif odb_id == ID_WATER_HEATING_ENABLED:
             self._water_heating_enabled = bool(value)
-            self._attr_hvac_mode = (
-                HVACMode.HEAT if self._water_heating_enabled else HVACMode.OFF
+            self._attr_current_operation = (
+                STATE_ELECTRIC if self._water_heating_enabled else STATE_OFF
             )
         elif odb_id == ID_CHILD_SAFETY_ACTIVE:
             self._child_safety_active = bool(value)
@@ -226,7 +224,7 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
         if not write_update:
             return
 
-        self._write_climate_state()
+        self._write_water_heater_state()
 
     @callback
     def _handle_availability_update(self, available: bool) -> None:
@@ -242,24 +240,24 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
             self._attr_available = False
             self._connection_state = "unavailable"
 
-        self._write_climate_state()
+        self._write_water_heater_state()
 
-    def _write_climate_state(self, *, force: bool = False) -> None:
-        """Write climate state only when recorder-visible state changed."""
+    def _write_water_heater_state(self, *, force: bool = False) -> None:
+        """Write water_heater state only when recorder-visible state changed."""
         self._update_extra_state_attributes()
-        signature = self._climate_write_signature()
+        signature = self._water_heater_write_signature()
         if not force and signature == self._last_written_state_signature:
             return
         self._last_written_state_signature = signature
         self.async_write_ha_state()
 
-    def _climate_write_signature(self) -> tuple[Any, ...]:
-        """Return stable climate fields that should trigger a state write."""
+    def _water_heater_write_signature(self) -> tuple[Any, ...]:
+        """Return stable water_heater fields that should trigger a state write."""
         attributes = self._attr_extra_state_attributes or {}
         return (
             self._attr_available,
             self._connection_state,
-            self._attr_hvac_mode,
+            self._attr_current_operation,
             self._attr_native_target_temperature,
             self._attr_max_temp,
             self._water_heating_enabled,
@@ -279,15 +277,15 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
             self._client.last_measurements.get(ID_OUTLET_TEMPERATURE)
         )
 
-    def _sync_hvac_mode_from_measurements(self) -> None:
-        """Initialize HVAC mode from ODB id 33."""
+    def _sync_operation_mode_from_measurements(self) -> None:
+        """Initialize operation mode from ODB id 33."""
         value = self._client.last_measurements.get(ID_WATER_HEATING_ENABLED)
         if value is None:
             self._water_heating_enabled = None
             return
         self._water_heating_enabled = bool(value)
-        self._attr_hvac_mode = (
-            HVACMode.HEAT if self._water_heating_enabled else HVACMode.OFF
+        self._attr_current_operation = (
+            STATE_ELECTRIC if self._water_heating_enabled else STATE_OFF
         )
 
     def _sync_max_temperature_from_measurements(self) -> None:
@@ -304,7 +302,7 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
 
     def _apply_dynamic_max_temperature(self) -> None:
         """Apply max temperature depending on configured limit override."""
-        self._attr_max_temp = climate_max_temperature(
+        self._attr_max_temp = water_heater_max_temperature(
             internal_scald_protection=self._internal_scald_protection_option(),
             child_safety_active=self._child_safety_active,
             child_safety_temperature_limit=self._child_safety_temperature_limit,
@@ -350,6 +348,16 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
         if ATTR_TEMPERATURE not in kwargs:
             return
 
+        # A setpoint enables heating on the device. Never silently turn it on
+        # when a combined service call explicitly requested another mode.
+        mode = kwargs.get("operation_mode")
+        if mode is not None and mode != STATE_ELECTRIC:
+            raise translated_homeassistant_error(
+                f"Unsupported operation mode: {mode}",
+                translation_key="dhe_unsupported_operation_mode",
+                translation_placeholders={"operation_mode": str(mode)},
+            )
+
         temperature = clamp_temperature(
             kwargs[ATTR_TEMPERATURE],
             minimum=self._attr_min_temp,
@@ -366,10 +374,10 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
                 self._client,
                 "DHE is unavailable; cannot set water heating temperature",
             )
-            if self._attr_hvac_mode == HVACMode.OFF or self._water_heating_enabled is False:
+            if self._attr_current_operation == STATE_OFF or self._water_heating_enabled is False:
                 self._water_heating_enabled = await self._client.set_water_heating_enabled(True)
-                self._attr_hvac_mode = (
-                    HVACMode.HEAT if self._water_heating_enabled else HVACMode.OFF
+                self._attr_current_operation = (
+                    STATE_ELECTRIC if self._water_heating_enabled else STATE_OFF
                 )
                 if not self._water_heating_enabled:
                     raise DHEError("Could not enable DHE heating before setting temperature")
@@ -377,13 +385,13 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
             self._target_before_heating_off = self._attr_native_target_temperature
             self._attr_available = True
             self._connection_state = "connected"
-            self._write_climate_state(force=True)
+            self._write_water_heater_state(force=True)
         except DHEError as err:
             raise dhe_action_error("Could not set DHE temperature", err) from err
 
-    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
-        """Set HVAC mode on the DHE climate entity."""
-        if hvac_mode == HVACMode.OFF:
+    async def async_set_operation_mode(self, operation_mode: str) -> None:
+        """Set operation mode on the DHE water_heater entity."""
+        if operation_mode == STATE_OFF:
             if self._attr_native_target_temperature is not None:
                 self._target_before_heating_off = self._attr_native_target_temperature
             try:
@@ -394,15 +402,15 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
                 self._water_heating_enabled = await self._client.set_water_heating_enabled(False)
             except DHEError as err:
                 raise dhe_action_error("Could not switch DHE heating off", err) from err
-            self._attr_hvac_mode = (
-                HVACMode.HEAT if self._water_heating_enabled else HVACMode.OFF
+            self._attr_current_operation = (
+                STATE_ELECTRIC if self._water_heating_enabled else STATE_OFF
             )
             self._attr_available = True
             self._connection_state = "connected"
-            self._write_climate_state(force=True)
+            self._write_water_heater_state(force=True)
             return
 
-        if hvac_mode == HVACMode.HEAT:
+        if operation_mode == STATE_ELECTRIC:
             try:
                 raise_if_dhe_unavailable(
                     self._client,
@@ -411,8 +419,8 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
                 self._water_heating_enabled = await self._client.set_water_heating_enabled(True)
             except DHEError as err:
                 raise dhe_action_error("Could not switch DHE heating on", err) from err
-            self._attr_hvac_mode = (
-                HVACMode.HEAT if self._water_heating_enabled else HVACMode.OFF
+            self._attr_current_operation = (
+                STATE_ELECTRIC if self._water_heating_enabled else STATE_OFF
             )
             if self._water_heating_enabled:
                 restore_target = self._target_before_heating_off
@@ -441,19 +449,19 @@ class StiebelDHEClimate(StiebelDHEEntityMixin, ClimateEntity):
                 )
             self._attr_available = True
             self._connection_state = "connected"
-            self._write_climate_state(force=True)
+            self._write_water_heater_state(force=True)
             return
 
         raise translated_homeassistant_error(
-            f"Unsupported HVAC mode: {hvac_mode}",
-            translation_key="dhe_unsupported_hvac_mode",
-            translation_placeholders={"hvac_mode": str(hvac_mode)},
+            f"Unsupported operation mode: {operation_mode}",
+            translation_key="dhe_unsupported_operation_mode",
+            translation_placeholders={"operation_mode": str(operation_mode)},
         )
 
-    async def async_turn_on(self) -> None:
+    async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn water heating on."""
-        await self.async_set_hvac_mode(HVACMode.HEAT)
+        await self.async_set_operation_mode(STATE_ELECTRIC)
 
-    async def async_turn_off(self) -> None:
+    async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn water heating off."""
-        await self.async_set_hvac_mode(HVACMode.OFF)
+        await self.async_set_operation_mode(STATE_OFF)

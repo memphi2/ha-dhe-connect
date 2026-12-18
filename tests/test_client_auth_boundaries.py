@@ -44,7 +44,7 @@ async def test_auth_failures_close_session_before_propagation(device, failure):
     client._upgrade_to_websocket.assert_not_awaited()
 
 
-@pytest.mark.parametrize("event", ["pairing_request", "pairing_result", "__closed"])
+@pytest.mark.parametrize("event", ["pairing_request", "pairing_result"])
 async def test_stored_token_rejection_never_starts_silent_pairing(device, event):
     client, auth = device
     client._read_polling_events_once = AsyncMock(
@@ -115,13 +115,12 @@ async def test_auth_deadline_has_distinct_repair_errors(
         "asyncio",
         SimpleNamespace(sleep=AsyncMock(), CancelledError=asyncio.CancelledError),
     )
-    expected = (
-        "reauthentication"
-        if stored
-        else ("confirmation" if pending else "Auth timeout")
-    )
-    with pytest.raises(auth.DHEError, match=expected):
+    expected = "confirmation" if pending else "Auth timeout"
+    with pytest.raises(auth.DHEError, match=expected) as error:
         await client._open_authenticated_session()
+    assert not isinstance(error.value, auth.DHEAuthError)
+    if stored:
+        client._request_initial_token.assert_not_awaited()
     client._close_session.assert_awaited_once_with(client._ctx)
 
 

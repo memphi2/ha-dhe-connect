@@ -31,6 +31,7 @@ def _ensure_number_stubs() -> None:
     number_module = types.ModuleType("homeassistant.components.number")
 
     class NumberDeviceClass:
+        DURATION = "duration"
         TEMPERATURE = "temperature"
         VOLUME = "volume"
         VOLUME_FLOW_RATE = "volume_flow_rate"

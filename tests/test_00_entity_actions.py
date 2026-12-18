@@ -23,7 +23,7 @@ def platform():
                 "binary_sensor",
                 "media_player",
                 "select",
-                "climate",
+                "water_heater",
             )
         }
     )
@@ -209,6 +209,9 @@ async def test_text_writes_keep_previous_value_on_failure(
 
 
 NUMBER_CASES = [
+    ("electricity_price", "set_electricity_price", 0.31, 0.31),
+    ("water_price", "set_water_price", 3.45, 3.45),
+    ("co2_emission", "set_co2_emission", 0.123, 0.123),
     ("bath_fill_target_volume", "set_bath_fill_target_volume", 100, 100),
     ("child_safety_temperature_limit", "set_child_safety_temperature_limit", 42, 42),
     ("eco_flow_limit", "set_eco_flow_limit", 8, 8),
@@ -368,12 +371,12 @@ async def test_weather_select_known_unknown_and_device_failure(
 @pytest.mark.parametrize(
     "action", ["async_turn_on", "async_turn_off", "async_set_temperature"]
 )
-async def test_climate_device_failure_is_a_translated_action_error(
+async def test_water_heater_device_failure_is_a_translated_action_error(
     platform, client, action
 ):
-    module = platform.climate
+    module = platform.water_heater
     entity = prepare(
-        module.StiebelDHEClimate(
+        module.StiebelDHEWaterHeater(
             SimpleNamespace(data={}, options={}), "entry", "Fixture", client
         )
     )
@@ -389,20 +392,20 @@ async def test_climate_device_failure_is_a_translated_action_error(
 
 
 @pytest.mark.parametrize("accepted", [False, True])
-async def test_climate_enable_handles_failed_target_restore(
+async def test_water_heater_enable_handles_failed_target_restore(
     platform, client, caplog, accepted
 ):
-    module = platform.climate
+    module = platform.water_heater
     entity = prepare(
-        module.StiebelDHEClimate(
+        module.StiebelDHEWaterHeater(
             SimpleNamespace(data={}, options={}), "entry", "Fixture", client
         )
     )
     client.set_water_heating_enabled = AsyncMock(return_value=accepted)
     client.set_temperature = AsyncMock(side_effect=module.DHEError("no readback"))
     await entity.async_turn_on()
-    assert entity.hvac_mode == (
-        module.HVACMode.HEAT if accepted else module.HVACMode.OFF
+    assert entity.current_operation == (
+        module.STATE_ELECTRIC if accepted else module.STATE_OFF
     )
     assert client.set_temperature.await_count == int(accepted)
     assert (
@@ -410,22 +413,25 @@ async def test_climate_enable_handles_failed_target_restore(
         if accepted
         else "after heating ON" in caplog.text
     )
-    with pytest.raises(HomeAssistantError, match="Unsupported HVAC"):
-        await entity.async_set_hvac_mode(module.HVACMode.COOL)
+    with pytest.raises(HomeAssistantError, match="Unsupported operation"):
+        await entity.async_set_operation_mode("cool")
     assert entity._coerce_temperature("invalid") is None
 
 
-async def test_climate_temperature_change_requires_successful_heating_enable(
+async def test_water_heater_temperature_change_requires_successful_heating_enable(
     platform, client
 ):
-    module = platform.climate
+    module = platform.water_heater
     entity = prepare(
-        module.StiebelDHEClimate(
+        module.StiebelDHEWaterHeater(
             SimpleNamespace(data={}, options={}), "entry", "Fixture", client
         )
     )
-    entity._attr_hvac_mode = module.HVACMode.OFF
+    entity._attr_current_operation = module.STATE_OFF
     client.set_water_heating_enabled = AsyncMock(return_value=False)
+    with pytest.raises(HomeAssistantError, match="Unsupported operation"):
+        await entity.async_set_temperature(temperature=40, operation_mode="off")
+    client.set_water_heating_enabled.assert_not_awaited()
     client.set_temperature = AsyncMock()
     with pytest.raises(HomeAssistantError, match="Could not"):
         await entity.async_set_temperature(temperature=40)

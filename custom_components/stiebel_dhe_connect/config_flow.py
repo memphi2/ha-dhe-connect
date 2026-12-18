@@ -57,15 +57,7 @@ from .config_flow_discovery import (
 )
 from .config_flow_scan_state import SetupScanState
 from .config_flow_schemas import (
-    ATTR_CO2_EMISSION,
-    ATTR_ELECTRICITY_PRICE,
-    ATTR_WATER_PRICE,
-)
-from .config_flow_schemas import (
     apply_suggested_values_to_schema as _apply_suggested_values_to_schema,
-)
-from .config_flow_schemas import (
-    device_settings_defaults as _device_settings_defaults,
 )
 from .config_flow_schemas import (
     internal_scald_protection_options as _internal_scald_protection_options,
@@ -188,16 +180,12 @@ from .token_storage import (
 _LOGGER = logging.getLogger(__name__)
 
 __all__ = [
-    "ATTR_CO2_EMISSION",
-    "ATTR_ELECTRICITY_PRICE",
-    "ATTR_WATER_PRICE",
     "StiebelDHEConnectConfigFlow",
     "_apply_validation_error",
     "_async_preserve_token_for_retarget",
     "_can_connect",
     "_connection_data_from_user_input",
     "_connection_options_for_entry",
-    "_device_settings_defaults",
     "_is_target_used_by_other_entry",
 ]
 
@@ -399,6 +387,7 @@ class StiebelDHEConnectConfigFlow(
     """Handle a config flow for DHE Connect."""
 
     VERSION = 1
+    MINOR_VERSION = 2
     _pending_setup_data: dict[str, Any] | None
     _setup_scan: SetupScanState
 
@@ -701,21 +690,22 @@ class StiebelDHEConnectConfigFlow(
             CONF_NAME: name,
             CONF_INTERNAL_SCALD_PROTECTION: internal_scald_protection,
         }
-        await _async_preserve_token_for_retarget(
-            self.hass,
-            entry,
-            connection_data,
-        )
-        updated_data = dict(entry.data)
-        updated_data[CONF_HOST] = host
-        updated_data[CONF_PORT] = port
-        updated = self.hass.config_entries.async_update_entry(
-            entry,
-            data=updated_data,
-            options=_connection_options_for_entry(entry, connection_data),
-        )
+        updated = await self._async_apply_connection_settings(entry, connection_data, retarget=True)
         if updated and not entry.update_listeners:
             await self.hass.config_entries.async_reload(entry.entry_id)
+
+    async def _async_apply_connection_settings(
+        self, entry: config_entries.ConfigEntry, data: Mapping[str, Any], *, retarget: bool,
+    ) -> bool:
+        if not retarget:
+            # A settings-only edit must leave legacy connection candidates intact.
+            settings = {k: v for k, v in data.items() if k not in (CONF_HOST, CONF_PORT)}
+            return self.hass.config_entries.async_update_entry(entry, options={**entry.options, **settings})
+        await _async_preserve_token_for_retarget(self.hass, entry, data)
+        return self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_HOST: data[CONF_HOST], CONF_PORT: data[CONF_PORT]},
+            options=_connection_options_for_entry(entry, data),
+        )
 
     async def _async_abort_discovery_conflict(
         self,
@@ -1268,16 +1258,7 @@ class StiebelDHEConnectConfigFlow(
                             errors=errors,
                             defaults=data,
                         )
-                    if changed:
-                        await _async_preserve_token_for_retarget(
-                            self.hass,
-                            entry,
-                            data,
-                        )
-                    self.hass.config_entries.async_update_entry(
-                        entry,
-                        options=_connection_options_for_entry(entry, data),
-                    )
+                    await self._async_apply_connection_settings(entry, data, retarget=changed)
                     return self.async_abort(reason="reconfigure_successful")
 
         return self._show_reconfigure_form(errors=errors, defaults=current)

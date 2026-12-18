@@ -152,3 +152,11 @@ def test_only_exact_reviewed_public_examples_are_exempt(name: str) -> None:
     assert not audit.scan_zip(zip_bytes(name, data))
     assert "private address or username marker" in audit.scan_zip(zip_bytes(name, data + b"changed"))
     assert "private address or username marker" in audit.scan_zip(zip_bytes("unexpected.py", data))
+
+
+@pytest.mark.parametrize(("name", "digest"), [
+    ("translations/de.json", "9e4fc4f3d73e7479729ff3b9c7189bcdf7ae91f8a5374424e3eb607a515454b1"),
+    ("translations/en.json", "ea9ab9feb18778b2950db331b54023d4995a1ed1bf01e937af0d67f887ea466c"),
+])
+def test_v2010_translation_digests_remain_reviewed(name: str, digest: str) -> None:
+    assert digest in audit.PUBLIC_NETWORK_EXAMPLE_DIGESTS[name]

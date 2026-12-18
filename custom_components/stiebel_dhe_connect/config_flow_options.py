@@ -6,11 +6,9 @@ from typing import Any, Protocol, cast
 
 import probatio as vol
 from homeassistant import config_entries
-from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
+from homeassistant.const import CONF_NAME
 
-from . import config_flow as _config_flow
 from .client_types import DHEError
-from .config_entry_helpers import merged_entry_data
 from .config_flow_mapping import (
     filter_radio_results_by_text as _filter_radio_results_by_text,
 )
@@ -27,28 +25,16 @@ from .config_flow_mapping import (
     weather_result_options as _weather_result_options,
 )
 from .config_flow_schemas import (
-    ATTR_CO2_EMISSION,
     ATTR_COUNTRY_ID,
-    ATTR_ELECTRICITY_PRICE,
     ATTR_RADIO_FILTER_TEXT,
     ATTR_RADIO_SEARCH_TYPE,
     ATTR_RADIO_SELECTION,
     ATTR_RESULT,
-    ATTR_WATER_PRICE,
     MAX_RADIO_RESULT_OPTIONS,
     MAX_WEATHER_RESULT_OPTIONS,
     RADIO_CATALOG_SEARCH_TYPES,
     RADIO_FILTER_SEARCH_TYPES,
     RADIO_SEARCH_TYPES,
-)
-from .config_flow_schemas import (
-    device_settings_defaults as _device_settings_defaults,
-)
-from .config_flow_schemas import (
-    device_settings_schema as _device_settings_schema,
-)
-from .config_flow_schemas import (
-    optional_float as _optional_float,
 )
 from .config_flow_schemas import (
     radio_catalog_schema as _radio_catalog_schema,
@@ -57,33 +43,17 @@ from .config_flow_schemas import (
     radio_search_type_schema as _radio_search_type_schema,
 )
 from .config_flow_schemas import (
-    schema as _schema,
-)
-from .config_flow_schemas import (
     weather_search_schema as _weather_search_schema,
 )
-from .connection_helpers import target_changed
-from .const import DEFAULT_PORT
 from .payload_types import (
     RadioStationPayload,
     WeatherCountryPayload,
     WeatherLocationPayload,
 )
-from .protocol import (
-    CO2_EMISSION_MAX,
-    ELECTRICITY_PRICE_MAX,
-    WATER_PRICE_MAX,
-)
 
 
 class _OptionsFlowClient(Protocol):
     """Client surface used by the options flow."""
-
-    async def set_electricity_price(self, euros_per_kwh: float) -> float: ...
-
-    async def set_water_price(self, euros_per_m3: float) -> float: ...
-
-    async def set_co2_emission(self, kg_per_kwh: float) -> float: ...
 
     async def list_weather_countries(self) -> list[WeatherCountryPayload]: ...
 
@@ -137,8 +107,6 @@ class StiebelDHEConnectOptionsFlow(config_entries.OptionsFlow):
         self._weather_favorites: list[WeatherLocationPayload] = []
         self._weather_results: list[WeatherLocationPayload] = []
         self._menu_options: list[str] = [
-            "connection",
-            "device_settings",
             "weather_favorite",
             "remove_weather_favorite",
             "radio_favorite",
@@ -170,108 +138,6 @@ class StiebelDHEConnectOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_menu(
             step_id="init",
             menu_options=self._menu_options,
-        )
-
-    async def async_step_connection(
-        self,
-        user_input: dict[str, Any] | None = None,
-    ) -> config_entries.ConfigFlowResult:
-        """Manage connection options."""
-        current = merged_entry_data(self.config_entry)
-        errors: dict[str, str] = {}
-
-        if user_input is not None:
-            try:
-                data = _config_flow._connection_data_from_user_input(user_input)
-            except ValueError as err:
-                _config_flow._apply_validation_error(errors, err)
-            else:
-                host = data[CONF_HOST]
-                port = data[CONF_PORT]
-
-                if _config_flow._is_target_used_by_other_entry(
-                    self.hass,
-                    host,
-                    port,
-                    exclude_entry_id=self.config_entry.entry_id,
-                ):
-                    errors["base"] = "already_configured"
-                else:
-                    changed = target_changed(
-                        current,
-                        host,
-                        port,
-                        default_port=DEFAULT_PORT,
-                    )
-                    if changed and not await _config_flow._can_connect(self.hass, host, port):
-                        errors["base"] = "cannot_connect"
-                        return self.async_show_form(
-                            step_id="connection",
-                            data_schema=_schema(self.hass, data),
-                            errors=errors,
-                        )
-
-                    if changed:
-                        await _config_flow._async_preserve_token_for_retarget(
-                            self.hass,
-                            self.config_entry,
-                            data,
-                        )
-                    return self.async_create_entry(
-                        title="",
-                        data=_config_flow._connection_options_for_entry(self.config_entry, data),
-                    )
-
-        return self.async_show_form(
-            step_id="connection",
-            data_schema=_schema(self.hass, current),
-            errors=errors,
-        )
-
-    async def async_step_device_settings(
-        self,
-        user_input: dict[str, Any] | None = None,
-    ) -> config_entries.ConfigFlowResult:
-        """Manage DHE cost and emission settings."""
-        errors: dict[str, str] = {}
-        client = self._client_or_mark_not_loaded(errors)
-
-        defaults = _device_settings_defaults(client) if client is not None else {}
-        if user_input is not None and not errors and client is not None:
-            try:
-                electricity_price = _optional_float(
-                    user_input.get(ATTR_ELECTRICITY_PRICE),
-                    0.0,
-                    ELECTRICITY_PRICE_MAX,
-                )
-                water_price = _optional_float(
-                    user_input.get(ATTR_WATER_PRICE),
-                    0.0,
-                    WATER_PRICE_MAX,
-                )
-                co2_emission = _optional_float(
-                    user_input.get(ATTR_CO2_EMISSION),
-                    0.0,
-                    CO2_EMISSION_MAX,
-                )
-
-                if electricity_price is not None:
-                    await client.set_electricity_price(electricity_price)
-                if water_price is not None:
-                    await client.set_water_price(water_price)
-                if co2_emission is not None:
-                    await client.set_co2_emission(co2_emission)
-            except (TypeError, ValueError):
-                errors["base"] = "invalid_device_setting"
-            except DHEError:
-                errors["base"] = "device_settings_failed"
-            else:
-                return self._finish_options()
-
-        return self.async_show_form(
-            step_id="device_settings",
-            data_schema=_device_settings_schema(self.hass, user_input or defaults),
-            errors=errors,
         )
 
     async def async_step_weather_favorite(

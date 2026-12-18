@@ -193,41 +193,20 @@
     "dhe_invalid_temperature": {
       "message": "Temperature must be a finite number"
     },
-    "dhe_unsupported_hvac_mode": {
-      "message": "Unsupported HVAC mode: {hvac_mode}"
+    "dhe_unsupported_operation_mode": {
+      "message": "Unsupported operation mode: {operation_mode}"
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Configure DHE Connect",
-        "description": "Manage connection settings, device, costs, weather favorites or radio stations.",
+        "description": "Manage weather and radio favorites.",
         "menu_options": {
-          "connection": "Connection/device",
-          "device_settings": "Costs & emissions",
           "weather_favorite": "Add weather favorite",
           "remove_weather_favorite": "Remove weather favorite",
           "radio_favorite": "Add radio station",
           "remove_radio_favorite": "Remove radio station"
-        }
-      },
-      "connection": {
-        "title": "Configure connection/device",
-        "description": "Change IP address, port, device name and physical Tmax jumper position. Host or port changes keep the stored config-entry token and are checked for reachability before saving.",
-        "data": {
-          "host": "IP address or hostname",
-          "port": "Port",
-          "name": "Device name",
-          "internal_scald_protection": "Internal scald protection (Tmax jumper)"
-        }
-      },
-      "device_settings": {
-        "title": "Costs & emissions",
-        "description": "Set electricity price, water price and CO2 emission on the DHE. Number fields are prefilled with current device values.",
-        "data": {
-          "electricity_price": "Electricity price (EUR/kWh)",
-          "water_price": "Water price (EUR/m³)",
-          "co2_emission": "CO2 emission (kg/kWh)"
         }
       },
       "weather_favorite": {
@@ -413,7 +392,7 @@
         "name": "Radio"
       }
     },
-    "climate": {
+    "water_heater": {
       "water_heating": {
         "name": "Water heating"
       }
@@ -474,6 +453,15 @@
       },
       "temperature_memory_12_temperature": {
         "name": "Memory 12 temperature"
+      },
+      "electricity_price": {
+        "name": "Electricity price"
+      },
+      "water_price": {
+        "name": "Water price"
+      },
+      "co2_emission": {
+        "name": "CO2 emission factor"
       }
     },
     "select": {

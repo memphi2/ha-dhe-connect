@@ -8,15 +8,15 @@ Actual entity IDs depend on your registry and device names; copy your own IDs
 from Home Assistant instead of assuming the illustrative IDs in examples.
 See [installation.md](installation.md) for setup, updates and existing entries.
 
-## Climate
+## Water heater
 
 | Entity | Type | Source | Behavior |
 |---|---|---|---|
-| DHE Connect | Climate | ODB ID `0`, command ODB ID `66` | Reads target temperature and writes new setpoints in `0.5 C` steps |
+| DHE Connect | Water heater | ODB ID `0`, command ODB ID `66` | Reads target temperature and writes new setpoints in `0.5 C` steps |
 
-The climate entity keeps the last valid target temperature during short reconnect phases. The dedicated diagnostic sensors expose the live reconnect state and delay without adding those volatile values to normal entity attributes.
+The water heater entity keeps the last valid target temperature during short reconnect phases. The dedicated diagnostic sensors expose the live reconnect state and delay without adding those volatile values to normal entity attributes.
 
-Its maximum settable target temperature is capped by the `Internal scald protection (Tmax jumper)` integration option. When child safety is active, the Climate maximum uses the lower value of the `Tmax` jumper and the `Child safety temperature limit` number entity. The default internal scald-protection option is `60`.
+Its maximum settable target temperature is capped by the `Internal scald protection (Tmax jumper)` integration option. When child safety is active, the Water heater maximum uses the lower value of the `Tmax` jumper and the `Child safety temperature limit` number entity. The default internal scald-protection option is `60`.
 
 | Attribute | Meaning |
 |---|---|
@@ -32,7 +32,7 @@ Its maximum settable target temperature is capped by the `Internal scald protect
 | `internal_scald_protection` | Locally configured physical jumper position |
 
 Inlet and outlet temperatures are exposed through their dedicated temperature
-sensors instead of climate attributes. That keeps the climate entity focused on
+sensors instead of water_heater attributes. That keeps the water heater entity focused on
 the water-heating control state and avoids recorder churn from high-frequency
 temperature telemetry.
 
@@ -131,8 +131,8 @@ data:
 | Actual water saving | `m3` | `water`, diagnostic, disabled by default | `total` | ODB ID `64 / 10` |
 | Energy consumption year | `kWh` | `energy`, disabled by default | `total_increasing` | `set:ste.app.consumption:energyYear` |
 | Total energy consumption | `kWh` | `energy` | `total_increasing` | `set:ste.app.consumption:energyYears` |
-| Last usage water | `L` | disabled by default | `measurement` | `set:ste.app.consumption:lastUsage.water` |
-| Last usage energy | `kWh` | disabled by default | `measurement` | `set:ste.app.consumption:lastUsage.energy` |
+| Last usage water | `L` | disabled by default | none | `set:ste.app.consumption:lastUsage.water` |
+| Last usage energy | `kWh` | disabled by default | none | `set:ste.app.consumption:lastUsage.energy` |
 | Last usage duration | `M:SS` | disabled by default | none | `set:ste.app.consumption:lastUsage.time`, rendered like timer remaining values |
 | Last usage cost | `EUR` | `monetary`, disabled by default | none | `set:ste.app.consumption:lastUsage.costs` |
 | Bath fill remaining | `L` | disabled by default | `measurement` | Derived as whole liters from target volume ODB ID `3` minus current bath fill ODB ID `31` |
@@ -179,9 +179,9 @@ The browser UI exposes ODB IDs `29` (`ODB_Heizen_Energie`), `30` (`ODB_WW_Volume
 
 Temperature memory writes keep the existing memory name and send `operation: add_change`. Slots 1 and 2 are enabled by default. Slots 3 to 12 are created in the entity registry but disabled by default, so they can be enabled explicitly without cluttering the device configuration card. If an optional slot is enabled before that memory exists on the DHE, its number/text entities can remain `unknown` until the slot is created or written.
 
-Internal scald protection is configured during initial setup and from the integration options under `Connection/device`. The option is local to Home Assistant and should match the physical `Tmax` jumper position.
+Internal scald protection is configured during initial setup and via the integration's Reconfigure action. The option is local to Home Assistant and should match the physical `Tmax` jumper position.
 
-Electricity price, water price and CO2 emission are configured from the integration options under `Costs & emissions` instead of being exposed as entities. The DHE writes use the same protocol values as the browser UI: electricity price via ODB IDs `61`/`70`, water price via ODB IDs `62`/`71` and CO2 emission via ODB ID `69`. Price euro components accept the browser ODB range `0` to `32767`, cent components accept `0` to `99`, and CO2 emission accepts raw `0` to `32767` (`0.000` to `32.767 kg/kWh`).
+Electricity price, water price and CO2 emission are exposed as writable configuration number entities on the DHE device. The DHE writes use the same protocol values as the browser UI: electricity price via ODB IDs `61`/`70`, water price via ODB IDs `62`/`71` and CO2 emission via ODB ID `69`. Price euro components accept the browser ODB range `0` to `32767`, cent components accept `0` to `99`, and CO2 emission accepts raw `0` to `32767` (`0.000` to `32.767 kg/kWh`).
 
 ## Selects
 
@@ -194,7 +194,7 @@ Electricity price, water price and CO2 emission are configured from the integrat
 | Entity | Source / command | Behavior |
 |---|---|---|
 | Temperature memory 1-12 name | `assign:ste.common.temperature:memory`, memory ID `0` to `11` | Renames a memory slot; slots 3 to 12 disabled by default |
-| DHE device name | `assign:ste.common.version:controlunitName`, max 30 characters | Renames the DHE device/control-unit name from the diagnostic entity section |
+| DHE device name | `assign:ste.common.version:controlunitName`, max 30 characters | Renames the DHE device/control-unit name from the configuration entity section |
 
 Temperature memory name writes use the current cached or freshly read memory temperature and send `operation: add_change`. Name fields for slots 3 to 12 are disabled by default and can be enabled when those optional memories are used. Leave unused optional slots disabled to avoid `unknown` entities for memory positions the DHE has not created.
 

@@ -30,7 +30,6 @@ FIXTURE_ROOT = ROOT / "tests" / "fixtures"
 REPLAY_FIXTURE_NAME = "dhe_protocol_replay_sanitized.json"
 CLIENT_MODULE_MAX_BYTES = 50 * 1024
 MIN_HOMEASSISTANT_VERSION = "2026.10.4"
-NEXT_HOMEASSISTANT_SERIES = "2026.11"
 VALIDATION_PYTHON_VERSION = "3.14"
 REQUIRED_VALIDATION_ACTIONS = {
     "actions/checkout",
@@ -280,12 +279,9 @@ def check_homeassistant_baseline() -> None:
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     ]
-    series = NEXT_HOMEASSISTANT_SERIES
-    if len(requirements) != 2 or not re.fullmatch(
-        rf"homeassistant=={re.escape(series)}[.]\d+(?:(?:b|rc)\d+)?",
-        requirements[0],
-    ):
-        _fail("central HA baseline must pin core in the supported release series")
+    core_pin = re.fullmatch(r"homeassistant==(\d{4})[.](1[0-2]|[1-9])[.]\d+(?:(?:b|rc)\d+)?", requirements[0]) if requirements else None
+    if len(requirements) != 2 or not core_pin or tuple(map(int, core_pin.groups())) < (2026, 11):
+        _fail("central HA baseline must pin a release with official core test helpers")
     if not re.fullmatch(
         r"pytest-homeassistant @ git\+https://github[.]com/home-assistant/core[.]git@"
         r"[0-9a-f]{40}#subdirectory=packages/pytest-homeassistant",
@@ -413,8 +409,6 @@ def check_github_actions() -> None:
         _fail("validation workflow must keep scheduled HACS validation enabled")
     if "uses: home-assistant/actions/hassfest@" not in text:
         _fail("validation workflow must keep scheduled Hassfest validation enabled")
-    if "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'" not in text:
-        _fail("latest Home Assistant drift check must run on schedule and workflow_dispatch")
     if "python scripts/ha_baseline.py --resolve-latest /tmp/requirements-ha-latest.txt" not in text:
         _fail("validation workflow must resolve a matching latest Home Assistant pair")
     if "python -m pip install --upgrade -r /tmp/requirements-ha-latest.txt" not in text:
@@ -475,11 +469,7 @@ def _check_workflow_execution(text: str, action_uses: list[tuple[str, str, str |
         job = jobs.get(name)
         if not isinstance(job, dict):
             _fail(f"validation workflow is missing job {name}")
-        expected_condition = (
-            "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.workflow == 'Validate'"
-            if name == "home-assistant-latest" else None
-        )
-        if job.get("if") != expected_condition or job.get("continue-on-error", "false") != "false":
+        if "if" in job or job.get("continue-on-error", "false") != "false":
             _fail(f"{name}: validation job must run on its required events and fail on errors")
         steps = job.get("steps")
         if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):

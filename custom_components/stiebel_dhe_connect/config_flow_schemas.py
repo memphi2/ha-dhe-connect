@@ -19,14 +19,7 @@ from .const import DEFAULT_NAME, DEFAULT_PORT
 from .entity_state_helpers import (
     CONF_INTERNAL_SCALD_PROTECTION,
     INTERNAL_SCALD_PROTECTION_DEFAULT,
-    coerce_float,
     normalize_internal_scald_protection,
-)
-from .error_codes import INVALID_RANGE
-from .protocol import (
-    ID_CO2_EMISSION,
-    ID_ELECTRICITY_PRICE,
-    ID_WATER_PRICE,
 )
 from .service_helpers import WEATHER_RESULT_NUMBER_MAX
 
@@ -35,9 +28,6 @@ ATTR_RADIO_SELECTION = "selection"
 ATTR_RADIO_SEARCH_TYPE = "search_type"
 ATTR_RADIO_FILTER_TEXT = "filter_text"
 ATTR_RESULT = "result"
-ATTR_CO2_EMISSION = "co2_emission"
-ATTR_ELECTRICITY_PRICE = "electricity_price"
-ATTR_WATER_PRICE = "water_price"
 DEFAULT_RADIO_GENRE = "Dekaden/Dekade 1980s"
 DEFAULT_WEATHER_COUNTRY_ID = 34
 MAX_RADIO_RESULT_OPTIONS = 50
@@ -105,33 +95,6 @@ def schema(
     )
 
 
-def string_default(value: Any) -> str:
-    if value in (None, ""):
-        return ""
-    return str(value)
-
-
-def optional_float(value: Any, min_value: float, max_value: float) -> float | None:
-    if value in (None, ""):
-        return None
-    text = str(value).strip().replace(",", ".")
-    if not text:
-        return None
-    parsed = coerce_float(text)
-    if parsed is None or parsed < min_value or parsed > max_value:
-        raise ValueError(INVALID_RANGE)
-    return parsed
-
-
-def format_number_default(value: Any, *, precision: int = 2) -> str:
-    numeric = coerce_float(value)
-    if numeric is None:
-        return ""
-    if numeric.is_integer():
-        return str(int(numeric))
-    return f"{numeric:.{precision}f}".rstrip("0").rstrip(".")
-
-
 def internal_scald_protection_options(hass: HomeAssistant) -> dict[str, str]:
     """Build jumper position labels for the options flow."""
     language = str(getattr(hass.config, "language", "") or "").lower()
@@ -150,43 +113,6 @@ def internal_scald_protection_options(hass: HomeAssistant) -> dict[str, str]:
         "60": "60 \u00b0C",
         "no_jumper": "No jumper (43 \u00b0C)",
     }
-
-
-def device_settings_defaults(client: Any) -> dict[str, Any]:
-    measurements = getattr(client, "last_measurements", {})
-    return {
-        ATTR_ELECTRICITY_PRICE: format_number_default(
-            measurements.get(ID_ELECTRICITY_PRICE)
-        ),
-        ATTR_WATER_PRICE: format_number_default(measurements.get(ID_WATER_PRICE)),
-        ATTR_CO2_EMISSION: format_number_default(
-            measurements.get(ID_CO2_EMISSION),
-            precision=3,
-        ),
-    }
-
-
-def device_settings_schema(
-    _hass: HomeAssistant,
-    defaults: dict[str, Any] | None = None,
-) -> vol.Schema:
-    defaults = defaults or {}
-    return vol.Schema(
-        {
-            vol.Optional(
-                ATTR_ELECTRICITY_PRICE,
-                default=string_default(defaults.get(ATTR_ELECTRICITY_PRICE, "")),
-            ): str,
-            vol.Optional(
-                ATTR_WATER_PRICE,
-                default=string_default(defaults.get(ATTR_WATER_PRICE, "")),
-            ): str,
-            vol.Optional(
-                ATTR_CO2_EMISSION,
-                default=string_default(defaults.get(ATTR_CO2_EMISSION, "")),
-            ): str,
-        }
-    )
 
 
 def weather_search_schema(

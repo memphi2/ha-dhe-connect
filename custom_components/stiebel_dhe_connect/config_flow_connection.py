@@ -26,6 +26,8 @@ def connection_options_for_entry(
     """Return options updated with normalized connection fields."""
     options = dict(entry.options)
     options.update(connection_data)
+    options.pop(CONF_HOST, None)
+    options.pop(CONF_PORT, None)
     return options
 
 

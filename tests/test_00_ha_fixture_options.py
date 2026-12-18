@@ -53,26 +53,17 @@ async def options_flow(tmp_path):
         yield flow, client, module
 
 
-async def test_options_menu_and_device_settings_preserve_options(options_flow):
-    flow, client, _ = options_flow
+async def test_options_menu_contains_only_favorite_management(options_flow):
+    flow, _, _ = options_flow
     menu = await flow.async_step_init()
-    assert len(menu["menu_options"]) == 6
-    form = await flow.async_step_device_settings()
-    assert form["errors"] == {}
-    result = await flow.async_step_device_settings(
-        {"electricity_price": "0,25", "water_price": "3", "co2_emission": "0.2"}
-    )
-    assert result["type"] == "create_entry"
-    assert result["data"] == dict(flow.config_entry.options)
-    client.set_electricity_price.assert_awaited_once_with(0.25)
-    client.set_water_price.assert_awaited_once_with(3.0)
-    client.set_co2_emission.assert_awaited_once_with(0.2)
+    assert set(menu["menu_options"]) == {
+        "weather_favorite", "remove_weather_favorite", "radio_favorite", "remove_radio_favorite",
+    }
 
 
 @pytest.mark.parametrize(
     "step",
     [
-        "device_settings",
         "weather_favorite",
         "weather_favorite_result",
         "remove_weather_favorite",

@@ -88,6 +88,7 @@ def ensure_homeassistant_stubs() -> None:
 
         @dataclass(frozen=True, kw_only=True)
         class ButtonEntityDescription:
+            entity_category: str | None = None
             key: str | None = None
             name: str | None = None
             translation_key: str | None = None
@@ -116,6 +117,7 @@ def ensure_homeassistant_stubs() -> None:
         _ensure_constant(const, "CONF_NAME", "name")
         _ensure_constant(const, "CONF_PORT", "port")
         _ensure_constant(const, "ATTR_TEMPERATURE", "temperature")
+        _ensure_constant(const, "STATE_OFF", "off")
         _ensure_units(const, "UnitOfEnergy", {"KILO_WATT_HOUR": "kWh"})
         _ensure_units(const, "UnitOfMass", {"KILOGRAMS": "kg"})
         _ensure_units(const, "UnitOfPower", {"KILO_WATT": "kW"})
@@ -139,7 +141,7 @@ def ensure_homeassistant_stubs() -> None:
 
             class Platform(str):
                 BINARY_SENSOR = "binary_sensor"
-                CLIMATE = "climate"
+                WATER_HEATER = "water_heater"
                 MEDIA_PLAYER = "media_player"
                 WEATHER = "weather"
                 SENSOR = "sensor"
@@ -236,26 +238,23 @@ def ensure_homeassistant_stubs() -> None:
             sensor.SensorEntity = SensorEntity
             sensor.SensorEntityDescription = SensorEntityDescription
             components.sensor = sensor
-        if not hasattr(components, "climate"):
-            climate = _module("homeassistant.components.climate")
-            climate_const = _module("homeassistant.components.climate.const")
+        if not hasattr(components, "water_heater"):
+            water_heater = _module("homeassistant.components.water_heater")
+            water_heater_const = _module("homeassistant.components.water_heater.const")
 
-            class ClimateEntity:
+            class WaterHeaterEntity:
                 pass
 
-            class ClimateEntityFeature:
+            class WaterHeaterEntityFeature:
                 TARGET_TEMPERATURE = 1
-                TURN_ON = 2
-                TURN_OFF = 4
+                OPERATION_MODE = 2
+                ON_OFF = 4
 
-            class HVACMode:
-                HEAT = "heat"
-                OFF = "off"
+            water_heater.STATE_ELECTRIC = "electric"
 
-            climate.ClimateEntity = ClimateEntity
-            climate_const.ClimateEntityFeature = ClimateEntityFeature
-            climate_const.HVACMode = HVACMode
-            components.climate = climate
+            water_heater.WaterHeaterEntity = WaterHeaterEntity
+            water_heater_const.WaterHeaterEntityFeature = WaterHeaterEntityFeature
+            components.water_heater = water_heater
 
         if not hasattr(components, "switch"):
             _install_switch_component(components)
@@ -444,25 +443,22 @@ def ensure_homeassistant_stubs() -> None:
     sensor.SensorEntityDescription = SensorEntityDescription
     components.sensor = sensor
 
-    climate = _module("homeassistant.components.climate")
-    climate_const = _module("homeassistant.components.climate.const")
+    water_heater = _module("homeassistant.components.water_heater")
+    water_heater_const = _module("homeassistant.components.water_heater.const")
 
-    class ClimateEntity:
+    class WaterHeaterEntity:
         pass
 
-    class ClimateEntityFeature:
+    class WaterHeaterEntityFeature:
         TARGET_TEMPERATURE = 1
-        TURN_ON = 2
-        TURN_OFF = 4
+        OPERATION_MODE = 2
+        ON_OFF = 4
 
-    class HVACMode:
-        HEAT = "heat"
-        OFF = "off"
+    water_heater.STATE_ELECTRIC = "electric"
 
-    climate.ClimateEntity = ClimateEntity
-    climate_const.ClimateEntityFeature = ClimateEntityFeature
-    climate_const.HVACMode = HVACMode
-    components.climate = climate
+    water_heater.WaterHeaterEntity = WaterHeaterEntity
+    water_heater_const.WaterHeaterEntityFeature = WaterHeaterEntityFeature
+    components.water_heater = water_heater
 
     _install_switch_component(components)
     _install_binary_sensor_component(components)
@@ -501,6 +497,7 @@ def ensure_homeassistant_stubs() -> None:
     const.CONF_HOST = "host"
     const.CONF_NAME = "name"
     const.CONF_PORT = "port"
+    const.STATE_OFF = "off"
     const.ATTR_TEMPERATURE = "temperature"
     const.UnitOfEnergy = _Energy
     const.UnitOfMass = _Mass
@@ -517,7 +514,7 @@ def ensure_homeassistant_stubs() -> None:
 
     class Platform(str):
         BINARY_SENSOR = "binary_sensor"
-        CLIMATE = "climate"
+        WATER_HEATER = "water_heater"
         MEDIA_PLAYER = "media_player"
         WEATHER = "weather"
         SENSOR = "sensor"

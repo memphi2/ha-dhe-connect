@@ -1364,7 +1364,7 @@ async def test_unavailable_runtime_blocks_controls_except_repair_button() -> Non
                 "button",
                 "reset_brush_timer",
             ),
-            "climate": _entity_id_for_key(hass, entry.entry_id, "climate", "setpoint"),
+            "water_heater": _entity_id_for_key(hass, entry.entry_id, "water_heater", "setpoint"),
             "media_player": _entity_id_for_key(
                 hass,
                 entry.entry_id,
@@ -1400,9 +1400,9 @@ async def test_unavailable_runtime_blocks_controls_except_repair_button() -> Non
         blocked_calls = (
             ("button", "press", {"entity_id": entity_ids["button"]}),
             (
-                "climate",
+                "water_heater",
                 "set_temperature",
-                {"entity_id": entity_ids["climate"], "temperature": 39},
+                {"entity_id": entity_ids["water_heater"], "temperature": 39},
             ),
             ("media_player", "media_play", {"entity_id": entity_ids["media_player"]}),
             (

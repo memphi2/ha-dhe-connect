@@ -201,7 +201,7 @@ class TestTemperatureMemoryText(unittest.TestCase):
         self.assertEqual(entity._attr_native_value, "Bathroom DHE")
         self.assertEqual(
             entity._attr_entity_category,
-            text_module.EntityCategory.DIAGNOSTIC,
+            text_module.EntityCategory.CONFIG,
         )
         self.assertEqual(entity._attr_native_max, 30)
         self.assertEqual(

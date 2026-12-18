@@ -42,7 +42,7 @@ EXCLUDED_COVERAGE_FILES: tuple[CoverageExclusion, ...] = (
         "Home Assistant platform entity glue.",
     ),
     CoverageExclusion(
-        "custom_components/stiebel_dhe_connect/climate.py",
+        "custom_components/stiebel_dhe_connect/water_heater.py",
         "Home Assistant platform entity glue.",
     ),
     CoverageExclusion(

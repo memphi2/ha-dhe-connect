@@ -650,7 +650,7 @@ class TestFakeDHEEngineIOServer(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(saved_token, STORED_TOKEN)
 
-    async def test_runtime_without_startup_values_marks_auth_failed(self) -> None:
+    async def test_runtime_without_startup_values_reconnects(self) -> None:
         client_module = _load_client()
         protocol_module = _load_protocol()
         DHEClient = client_module.DHEClient
@@ -682,12 +682,12 @@ class TestFakeDHEEngineIOServer(unittest.IsolatedAsyncioTestCase):
                     client._last_measurements[protocol_module.ID_DEVICE_STATUS] = 1
                     client._runtime_startup_proven = True
                     await DHEClient.start(client)
-                    auth_failed_seen = False
                     for _attempt in range(40):
-                        if client.diagnostic_state.get("connection_state") == "auth_failed":
-                            auth_failed_seen = True
+                        if client.diagnostic_state.get("connection_state") == "reconnecting":
                             break
                         await asyncio.sleep(0.05)
+                    self.assertEqual(client.diagnostic_state["connection_state"], "reconnecting")
+                    self.assertFalse(client.diagnostic_state.get("auth_failure"))
                     await DHEClient.stop(client)
 
                 saved_token = token_file.read_text(encoding="utf-8")
@@ -695,7 +695,6 @@ class TestFakeDHEEngineIOServer(unittest.IsolatedAsyncioTestCase):
             client_module.RUNTIME_STARTUP_PROOF_TIMEOUT_SECONDS = previous_timeout
 
         self.assertEqual(saved_token, PAIRING_TOKEN)
-        self.assertTrue(auth_failed_seen)
         self.assertEqual(client.diagnostic_state["connection_state"], "stopped")
         self.assertFalse(client.available)
 
@@ -881,7 +880,7 @@ class TestFakeDHEEngineIOServer(unittest.IsolatedAsyncioTestCase):
                 finally:
                     await client.stop()
 
-    async def test_stored_token_auth_session_close_is_auth_failure(self) -> None:
+    async def test_stored_token_auth_session_close_is_transport_failure(self) -> None:
         client_module = _load_client()
         protocol_module = _load_protocol()
         DHEAuthError = client_module.DHEAuthError
@@ -906,11 +905,12 @@ class TestFakeDHEEngineIOServer(unittest.IsolatedAsyncioTestCase):
                 )
                 server.queue_socket_close()
 
-                with self.assertRaisesRegex(DHEAuthError, "Stored DHE token"):
+                with self.assertRaisesRegex(client_module.DHEError, "closed Socket.IO") as caught:
                     await DHEClient._open_authenticated_session(
                         client,
                         token_request_timeout_seconds=1.0,
                     )
+                self.assertNotIsInstance(caught.exception, DHEAuthError)
 
             saved_token = token_file.read_text(encoding="utf-8")
 

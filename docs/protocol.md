@@ -143,7 +143,7 @@ Required startup reads seed the interactive entities:
 | `29` | ODB heating energy |
 | `30` | ODB hot water volume |
 | `31` | Current bath fill volume |
-| `33` | Water heating enabled state, used by the climate entity |
+| `33` | Water heating enabled state, used by the water heater entity |
 | `34` | Device status; raw `2` indicates water is running, raw `3` is exposed through the error status sensor |
 | `61` | Electricity price euros |
 | `62` | Water price euros |
@@ -302,15 +302,15 @@ The DHE web interface names the relevant diagnostic ODB entries as `ODB_Heizen_E
 
 To keep Home Assistant recorder growth under control, the integration throttles high-churn telemetry:
 
-- Climate does not expose inlet/outlet telemetry as recorder-visible attributes;
-  those values use dedicated temperature sensors. Climate writes only when its
-  control state changes, including setpoint, HVAC mode, availability, dynamic
+- Water heater does not expose inlet/outlet telemetry as recorder-visible attributes;
+  those values use dedicated temperature sensors. Water heater writes only when its
+  control state changes, including setpoint, operation mode, availability, dynamic
   max temperature or the `setpoint_below_inlet_temperature` transition.
 - Current water flow and current power write every visible runtime change of at least `0.2` in their native units, and they always write transitions between idle `0` and a non-zero value. This keeps live dashboards responsive without writing every tiny device jitter value.
 - Timer remaining values and bath-fill volumes are intentionally not write-filtered because they are user-facing live values.
 - Saving-monitor sensors update only for the category received from the DHE command (`consumption`, `possible`, `real` or `ActivationRate`) instead of refreshing every saving-monitor sensor on every message.
 - Saving-monitor sensor entities additionally use per-entity delta/time write filters to suppress jitter writes.
 
-Repeated raw payloads from weather, radio catalog/search, consumption chart and saving-monitor detail messages are kept in memory only when they are needed for commands, options flows or entity attributes. They are not written repeatedly as normal Home Assistant state changes. Attribute-only updates still write when the recorder-visible value actually changes, for example a selected radio source, weather favorite or climate `target_below_inlet` transition.
+Repeated raw payloads from weather, radio catalog/search, consumption chart and saving-monitor detail messages are kept in memory only when they are needed for commands, options flows or entity attributes. They are not written repeatedly as normal Home Assistant state changes. Attribute-only updates still write when the recorder-visible value actually changes, for example a selected radio source, weather favorite or water_heater `target_below_inlet` transition.
 
 Known-but-unexposed ODB values are deliberately recognized and ignored at normal log levels. This keeps protocol discovery useful without filling Home Assistant logs or recorder history with stable internal device values.

@@ -238,7 +238,7 @@ async def test_runtime_soak(caplog):
                         await hass.async_block_till_done()
                         assert client._ctx.websocket is not None
                         assert _callback_count(client) > 0
-                        assert hass.states.get("climate.soak_dhe_water_heating") is not None
+                        assert hass.states.get("water_heater.soak_dhe_water_heating") is not None
                         _trim_server_history(server)
                         if cycle >= 2:
                             samples.append(

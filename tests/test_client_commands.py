@@ -20,6 +20,47 @@ from tests.client_test_support import (
 
 
 class TestClientCommands(unittest.IsolatedAsyncioTestCase):
+    async def test_price_readbacks_publish_only_the_completed_transaction(self) -> None:
+        module = _load_client()
+        protocol = _load_protocol()
+        for euros, cents, combined, setter in (
+            (protocol.ID_ELECTRICITY_PRICE_EUROS, protocol.ID_ELECTRICITY_PRICE_CENTS,
+             protocol.ID_ELECTRICITY_PRICE, "set_electricity_price"),
+            (protocol.ID_WATER_PRICE_EUROS, protocol.ID_WATER_PRICE_CENTS,
+             protocol.ID_WATER_PRICE, "set_water_price"),
+        ):
+            for fail in (True, False):
+                with self.subTest(setter=setter, rollback=fail):
+                    await self._check_price_readbacks(module, euros, cents, combined, setter, fail)
+
+    async def _check_price_readbacks(self, module, euros, cents, combined, setter, fail):
+        client = module.DHEClient.__new__(module.DHEClient)
+        client._pending_write_future = None
+        client._last_measurements = {}
+        client._last_measurement_attributes = {}
+        changes = []
+        client._measurement_callbacks = {lambda key, value: changes.append((key, value))}
+        client._handle_price_component(euros, 1)
+        client._handle_price_component(cents, 99)
+        changes.clear()
+
+        async def write(key, value):
+            client._handle_price_component(key, value, force_update=True)
+            self.assertEqual(client.last_measurements[combined], 1.99)
+            if fail and key == cents and value == 1:
+                raise module.DHEError("write failed")
+            return value
+
+        client.write_odb_value = write
+        if fail:
+            with self.assertRaisesRegex(module.DHEError, "write failed"):
+                await getattr(client, setter)(2.01)
+        else:
+            self.assertEqual(await getattr(client, setter)(2.01), 2.01)
+        self.assertEqual([v for k, v in changes if k == combined], [] if fail else [2.01])
+        client._handle_price_component(cents, 50)
+        self.assertEqual(changes[-1], (combined, 1.5 if fail else 2.5))
+
     async def test_invalid_cost_and_emission_commands_never_write(self) -> None:
         module = _load_client()
         client = module.DHEClient.__new__(module.DHEClient)
@@ -30,6 +71,41 @@ class TestClientCommands(unittest.IsolatedAsyncioTestCase):
                     with self.assertRaisesRegex(module.DHEError, "finite"):
                         await getattr(client, method)(value)
                     client.write_odb_value.assert_not_awaited()
+
+    async def test_failed_price_rollback_invalidates_cache_and_preserves_timeout(self):
+        module = _load_client()
+        protocol = _load_protocol()
+        euros, cents, combined = (
+            protocol.ID_WATER_PRICE_EUROS, protocol.ID_WATER_PRICE_CENTS, protocol.ID_WATER_PRICE,
+        )
+        client = module.DHEClient.__new__(module.DHEClient)
+        client._last_measurements = {}
+        client._last_measurement_attributes = {}
+        client._pending_write_future = None
+        notified = []
+        client._measurement_callbacks = {lambda key, value: notified.append((key, value))}
+        client._handle_price_component(euros, 1)
+        client._handle_price_component(cents, 99)
+
+        async def write(key, value):
+            if (key, value) == (cents, 1):
+                timeout.reschedule(asyncio.get_running_loop().time())
+                await asyncio.Future()
+            if (key, value) == (euros, 1):
+                raise module.DHEError("rollback failed")
+            client._handle_price_component(key, value)
+            return value
+
+        client.write_odb_value = write
+        with self.assertRaises(TimeoutError) as caught:
+            async with asyncio.timeout(None) as timeout:
+                await client.set_water_price(2.01)
+        self.assertIn("rollback failed", str(caught.exception.__cause__.__notes__))
+        self.assertEqual(notified[-1], (combined, None))
+        client._handle_price_component(cents, 99)
+        self.assertIsNone(client.last_measurements[combined])
+        client._handle_price_component(euros, 2)
+        self.assertEqual(notified[-1], (combined, 2.99))
 
     async def test_nonfinite_temperature_is_rejected_before_transport(self) -> None:
         module = _load_client()
@@ -258,6 +334,7 @@ class TestClientCommands(unittest.IsolatedAsyncioTestCase):
         DHEError = client_module.DHEError
 
         client = DHEClient.__new__(DHEClient)
+        client._publish_price = Mock()
         euros_id = 100
         cents_id = 101
         client._last_measurements = {
@@ -303,6 +380,7 @@ class TestClientCommands(unittest.IsolatedAsyncioTestCase):
         DHEError = client_module.DHEError
 
         client = DHEClient.__new__(DHEClient)
+        client._invalidate_price = Mock()
         euros_id = 100
         cents_id = 101
         client._last_measurements = {euros_id: 2.0}
@@ -340,6 +418,7 @@ class TestClientCommands(unittest.IsolatedAsyncioTestCase):
         DHEClient = client_module.DHEClient
 
         client = DHEClient.__new__(DHEClient)
+        client._publish_price = Mock()
         euros_id = 100
         cents_id = 101
         client._last_measurements = {
@@ -382,6 +461,7 @@ class TestClientCommands(unittest.IsolatedAsyncioTestCase):
         DHEError = client_module.DHEError
 
         client = DHEClient.__new__(DHEClient)
+        client._invalidate_price = Mock()
         euros_id = 100
         cents_id = 101
         client._last_measurements = {
@@ -417,6 +497,7 @@ class TestClientCommands(unittest.IsolatedAsyncioTestCase):
         DHEError = client_module.DHEError
 
         client = DHEClient.__new__(DHEClient)
+        client._invalidate_price = Mock()
         euros_id = 100
         cents_id = 101
         client._last_measurements = {

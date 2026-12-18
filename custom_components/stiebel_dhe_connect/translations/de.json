@@ -193,41 +193,20 @@
     "dhe_invalid_temperature": {
       "message": "Die Temperatur muss eine endliche Zahl sein"
     },
-    "dhe_unsupported_hvac_mode": {
-      "message": "Nicht unterstützter HVAC-Modus: {hvac_mode}"
+    "dhe_unsupported_operation_mode": {
+      "message": "Nicht unterstützter Betriebsmodus: {operation_mode}"
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "DHE Connect konfigurieren",
-        "description": "Verbindung, Gerät, Kosten, Wetter-Favoriten oder Radio-Sender verwalten.",
+        "description": "Wetter- und Radiofavoriten verwalten.",
         "menu_options": {
-          "connection": "Verbindung/Gerät",
-          "device_settings": "Kosten & Emissionen",
           "weather_favorite": "Wetter-Favorit hinzufügen",
           "remove_weather_favorite": "Wetter-Favorit entfernen",
           "radio_favorite": "Radio-Sender hinzufügen",
           "remove_radio_favorite": "Radio-Sender entfernen"
-        }
-      },
-      "connection": {
-        "title": "Verbindung/Gerät konfigurieren",
-        "description": "IP-Adresse, Port, Gerätename und physische Tmax-Jumperposition ändern. Host- oder Port-Änderungen behalten das im Config-Entry gespeicherte Token bei und werden vor dem Speichern auf Erreichbarkeit geprüft.",
-        "data": {
-          "host": "IP-Adresse oder Hostname",
-          "port": "Port",
-          "name": "Gerätename",
-          "internal_scald_protection": "Interner Verbrühschutz (Tmax-Jumper)"
-        }
-      },
-      "device_settings": {
-        "title": "Kosten & Emissionen",
-        "description": "Strompreis, Wasserpreis und CO2-Emission am DHE setzen. Zahlenfelder sind mit aktuellen Gerätewerten vorbelegt.",
-        "data": {
-          "electricity_price": "Strompreis (EUR/kWh)",
-          "water_price": "Wasserpreis (EUR/m³)",
-          "co2_emission": "CO2-Emission (kg/kWh)"
         }
       },
       "weather_favorite": {
@@ -413,7 +392,7 @@
         "name": "Radio"
       }
     },
-    "climate": {
+    "water_heater": {
       "water_heating": {
         "name": "Durchlauferhitzer"
       }
@@ -474,6 +453,15 @@
       },
       "temperature_memory_12_temperature": {
         "name": "Speicher 12 Temperatur"
+      },
+      "electricity_price": {
+        "name": "Strompreis"
+      },
+      "water_price": {
+        "name": "Wasserpreis"
+      },
+      "co2_emission": {
+        "name": "CO2-Emissionsfaktor"
       }
     },
     "select": {

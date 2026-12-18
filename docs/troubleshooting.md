@@ -130,7 +130,7 @@ or embedded ports in the host field.
 
 When only the device name or physical Tmax jumper position changes, Reconfigure
 saves the updated options without a network check. When host or port changes,
-the new target must be reachable before Home Assistant saves the options.
+the new target must be reachable before Home Assistant saves the new connection.
 
 ## Zeroconf Finds Nothing
 
@@ -251,7 +251,7 @@ Assistant does not send stale writes to an offline device. The disabled-by-
 default `Repair pairing` button remains available as the recovery exception.
 
 If the DHE is powered, reachable from a browser and still shown as offline in
-Home Assistant, compare the browser URL with the integration options. The host
+Home Assistant, compare the browser URL with the address under Reconfigure. The host
 field must contain only a host name or IP address, and the port field must
 contain the DHE web-interface port.
 
@@ -346,10 +346,10 @@ power, live temperature, consumption and saving-monitor entities. Unexpected idl
 writers should be investigated from the top-writer list printed by the smoke
 check.
 
-The climate entity intentionally no longer exposes inlet/outlet temperatures as
+The water heater entity intentionally no longer exposes inlet/outlet temperatures as
 normal attributes. Those high-churn values have dedicated temperature sensors;
-the climate entity only writes control-state changes such as target temperature,
-HVAC mode, availability and the target-below-inlet transition.
+the water heater entity only writes control-state changes such as target temperature,
+operation mode, availability and the target-below-inlet transition.
 
 Numeric sensor write filters suppress small jitter, but current flow and current
 power still publish visible runtime changes of at least `0.2` and every

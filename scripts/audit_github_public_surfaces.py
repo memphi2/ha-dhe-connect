@@ -30,9 +30,17 @@ Download = Callable[[str, int], bytes]
 # These exact public source versions contain intentional RFC1918 scan examples.
 # Only the network-marker category is exempt; changed bytes require fresh review.
 PUBLIC_NETWORK_EXAMPLE_DIGESTS = {
-    "setup_scan.py": "e9521c78b39ee94036a64d559ba2f058d43cd79770b51795e6a6536e2c97fa92",
-    "translations/de.json": "9e4fc4f3d73e7479729ff3b9c7189bcdf7ae91f8a5374424e3eb607a515454b1",
-    "translations/en.json": "ea9ab9feb18778b2950db331b54023d4995a1ed1bf01e937af0d67f887ea466c",
+    "setup_scan.py": {"e9521c78b39ee94036a64d559ba2f058d43cd79770b51795e6a6536e2c97fa92"},
+    "translations/de.json": {
+        "9e4fc4f3d73e7479729ff3b9c7189bcdf7ae91f8a5374424e3eb607a515454b1",  # v2.0.10
+        "fa6d53cf63a5840a9d7dc980999217d4434a162c93c0451b65ddf7895ee23b58",
+        "d012135da907bb7ef343ad72911df0affaa7635bffb976dcf5a0ef49ac1e2613",
+    },
+    "translations/en.json": {
+        "ea9ab9feb18778b2950db331b54023d4995a1ed1bf01e937af0d67f887ea466c",  # v2.0.10
+        "dd6ca28d51ad14e69fa7ca4ef48edf647772d18e60b88f5bbda0ac5ea8b4719e",
+        "e0b4f6f1da30c6d9db6d0b480c9afef68e258c9ee15629480dea8907a677bd3e",
+    },
 }
 
 
@@ -90,7 +98,7 @@ def scan_zip(data: bytes) -> set[str]:
                         findings.add("ZIP member exceeds audit size limit")
                     else:
                         categories = scan_bytes(member)
-                        if PUBLIC_NETWORK_EXAMPLE_DIGESTS.get(name) == hashlib.sha256(member).hexdigest():
+                        if hashlib.sha256(member).hexdigest() in PUBLIC_NETWORK_EXAMPLE_DIGESTS.get(name, ()):
                             categories.discard("private address or username marker")
                         findings.update(categories)
     except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, ValueError):

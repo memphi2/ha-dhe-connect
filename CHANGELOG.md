@@ -4,6 +4,17 @@
 
 - No changes yet.
 
+## v2.1.0 - 2026-12-18
+
+- Breaking: the DHE setpoint is now a water heater instead of a climate entity.
+  Update entity references and actions as described in [the migration guide](docs/migration_policy.md).
+- Use Reconfigure for host and port. Existing entries keep their effective address.
+- Set electricity price, water price and CO2 emissions through configuration
+  entities. Last-use water and energy values no longer generate new long-term
+  measurement statistics.
+- Retry a closed or silent login and missing post-login startup values without
+  asking for new pairing. Explicit device pairing requests still require repair.
+
 ## v2.0.10 - 2026-11-04
 
 ### Compatibility

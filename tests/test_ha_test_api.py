@@ -196,12 +196,12 @@ class TestHATestApi(unittest.TestCase):
         self.assertFalse(result.stable)
         sleep.assert_called_once_with(0.5)
 
-    def test_service_smoke_reports_successful_climate_and_radio_actions(self) -> None:
+    def test_service_smoke_reports_successful_water_heater_and_radio_actions(self) -> None:
         api = _FakeServiceApi(
             [
-                {"state": "heat", "attributes": {"temperature": 42.0}},
+                {"state": "electric", "attributes": {"temperature": 42.0}},
                 {"state": "off", "attributes": {}},
-                {"state": "heat", "attributes": {}},
+                {"state": "electric", "attributes": {}},
                 {
                     "state": "idle",
                     "attributes": {"source": "A", "source_list": ["A", "B"]},
@@ -215,7 +215,7 @@ class TestHATestApi(unittest.TestCase):
             results = ha_test_api.run_service_smoke(
                 api,
                 "access",
-                climate_entity="climate.dhe",
+                water_heater_entity="water_heater.dhe",
                 radio_entity="media_player.radio",
         )
 
@@ -226,8 +226,8 @@ class TestHATestApi(unittest.TestCase):
         self.assertEqual(
             api.calls,
             [
-                ("climate", "turn_off", {"entity_id": "climate.dhe"}),
-                ("climate", "turn_on", {"entity_id": "climate.dhe"}),
+                ("water_heater", "turn_off", {"entity_id": "water_heater.dhe"}),
+                ("water_heater", "turn_on", {"entity_id": "water_heater.dhe"}),
                 ("media_player", "turn_off", {"entity_id": "media_player.radio"}),
                 (
                     "media_player",
@@ -246,9 +246,9 @@ class TestHATestApi(unittest.TestCase):
     def test_service_smoke_fails_when_radio_source_does_not_change(self) -> None:
         api = _FakeServiceApi(
             [
-                {"state": "heat", "attributes": {"temperature": 42.0}},
+                {"state": "electric", "attributes": {"temperature": 42.0}},
                 {"state": "off", "attributes": {}},
-                {"state": "heat", "attributes": {}},
+                {"state": "electric", "attributes": {}},
                 {
                     "state": "idle",
                     "attributes": {"source": "A", "source_list": ["A", "B"]},
@@ -262,7 +262,7 @@ class TestHATestApi(unittest.TestCase):
             results = ha_test_api.run_service_smoke(
                 api,
                 "access",
-                climate_entity="climate.dhe",
+                water_heater_entity="water_heater.dhe",
                 radio_entity="media_player.radio",
                 radio_auto_off_seconds=5.0,
             )
@@ -278,9 +278,9 @@ class TestHATestApi(unittest.TestCase):
     def test_service_smoke_fails_when_idle_radio_does_not_restore_to_off(self) -> None:
         api = _FakeServiceApi(
             [
-                {"state": "heat", "attributes": {"temperature": 42.0}},
+                {"state": "electric", "attributes": {"temperature": 42.0}},
                 {"state": "off", "attributes": {}},
-                {"state": "heat", "attributes": {}},
+                {"state": "electric", "attributes": {}},
                 {
                     "state": "idle",
                     "attributes": {"source": "A", "source_list": ["A", "B"]},
@@ -294,7 +294,7 @@ class TestHATestApi(unittest.TestCase):
             results = ha_test_api.run_service_smoke(
                 api,
                 "access",
-                climate_entity="climate.dhe",
+                water_heater_entity="water_heater.dhe",
                 radio_entity="media_player.radio",
             )
 
@@ -307,7 +307,7 @@ class TestHATestApi(unittest.TestCase):
         results = ha_test_api.run_service_smoke(
             api,
             "access",
-            climate_entity="climate.dhe",
+            water_heater_entity="water_heater.dhe",
             radio_entity="media_player.radio",
         )
 
@@ -320,8 +320,8 @@ class TestHATestApi(unittest.TestCase):
         api = _FakeStateApi(
             [
                 {
-                    "entity_id": "climate.dhe",
-                    "state": "heat",
+                    "entity_id": "water_heater.dhe",
+                    "state": "electric",
                     "attributes": {"temperature": 42.0},
                 },
                 {
@@ -361,7 +361,7 @@ class TestHATestApi(unittest.TestCase):
             api,
             "access",
             entity_ids=(
-                "climate.dhe",
+                "water_heater.dhe",
                 "media_player.radio",
                 "sensor.connection",
                 "sensor.power",
@@ -445,8 +445,8 @@ class TestHATestApi(unittest.TestCase):
 
     def test_default_service_smoke_entities_match_current_registry_names(self) -> None:
         self.assertEqual(
-            ha_test_api.DEFAULT_CLIMATE_ENTITY,
-            "climate.dhe_connect_water_heating",
+            ha_test_api.DEFAULT_WATER_HEATER_ENTITY,
+            "water_heater.dhe_connect_water_heating",
         )
         self.assertEqual(
             ha_test_api.DEFAULT_RADIO_ENTITY,
@@ -483,6 +483,34 @@ class TestHATestApi(unittest.TestCase):
         self.assertEqual(results[0].level, "INFO")
         self.assertIn("skipped", results[-1].message)
         self.assertEqual(api.calls, [])
+
+    def test_timer_smoke_uses_reported_unit_for_both_writes_and_restores_original(self) -> None:
+        from scripts import ha_test_api_smokes as smokes
+
+        for unit, exact, expected in (
+            ("s", 75, [60, 60, 75]), ("min", 75, [1, 1, 1.25]),
+            ("unsupported", 75, []), ("min", None, []),
+        ):
+            with self.subTest(unit=unit, exact=exact):
+                api = _FakeServiceApi([
+                    {"state": "75" if unit == "s" else "1",
+                     "attributes": {"unit_of_measurement": unit, "duration_seconds": exact}},
+                    *({"state": value} for value in ("1:00", "off", "1:00", "1:00", "1:00", "off")),
+                ])
+                with (
+                    patch.object(smokes.time, "sleep"),
+                    patch.object(smokes, "_observe_timer_countdown", return_value=[]),
+                    patch.object(smokes, "_stop_and_restart_timer", return_value=[]),
+                ):
+                    results = smokes.run_timer_smoke(
+                        api, "access", switch_entity="switch.timer", remaining_entity="sensor.remaining",
+                        duration_entity="number.duration", duration_seconds=60,
+                    )
+                self.assertTrue(all(result.ok for result in results), results)
+                writes = [p["value"] for domain, _, p in api.calls if domain == "number"]
+                self.assertEqual(writes, expected)
+                if not expected:
+                    self.assertFalse(api.calls)
 
     def test_timer_smoke_skips_when_timer_entity_is_disabled(self) -> None:
         api = _FakeMissingEntityApi(missing_entity="sensor.timer_remaining")
