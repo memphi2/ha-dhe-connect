@@ -162,6 +162,9 @@ class DHEClientRuntimeMixin(DHEClientRuntimeMediaMixin, DHEClientRuntimeAppMixin
     _runtime_startup_proven = False
 
     if TYPE_CHECKING:
+        @property
+        def _price_locks(self) -> dict[int, asyncio.Lock]: ...
+
         _diagnostic_callbacks: set[DiagnosticCallback]
         _diagnostic_state: dict[str, Any]
         _last_app_values: dict[str, Any]
@@ -751,14 +754,26 @@ class DHEClientRuntimeMixin(DHEClientRuntimeMediaMixin, DHEClientRuntimeAppMixin
         force_update: bool = False,
     ) -> None:
         value = round(_raw_to_float(raw_value))
-        measurement_id, euros_odb_id, cents_odb_id = PRICE_COMPONENT_IDS[odb_id]
+        _, euros_odb_id, cents_odb_id = PRICE_COMPONENT_IDS[odb_id]
         if odb_id == cents_odb_id:
             value = int(_clamp(value, 0, PRICE_CENTS_COMPONENT_MAX))
         else:
             max_euros = PRICE_EUROS_COMPONENT_MAX_BY_ID.get(euros_odb_id, 9)
             value = int(_clamp(value, 0, max_euros))
         self._handle_measurement(odb_id, float(value), force_update=force_update)
+        lock = self._price_locks.get(euros_odb_id)
+        if lock is None or not lock.locked():
+            self._publish_price(odb_id, force_update=force_update)
 
+    def _invalidate_price(self, odb_id: int) -> None:
+        measurement_id, euros_id, cents_id = PRICE_COMPONENT_IDS[odb_id]
+        self._last_measurements.pop(euros_id, None)
+        self._last_measurements.pop(cents_id, None)
+        self._last_measurement_attributes.pop(measurement_id, None)
+        self._handle_measurement(measurement_id, None, force_update=True)
+
+    def _publish_price(self, odb_id: int, *, force_update: bool = False) -> None:
+        measurement_id, euros_odb_id, cents_odb_id = PRICE_COMPONENT_IDS[odb_id]
         euros_value = self._last_measurements.get(euros_odb_id)
         cents_value = self._last_measurements.get(cents_odb_id)
         if euros_value is None or cents_value is None:

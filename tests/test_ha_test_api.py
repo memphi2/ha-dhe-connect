@@ -484,6 +484,34 @@ class TestHATestApi(unittest.TestCase):
         self.assertIn("skipped", results[-1].message)
         self.assertEqual(api.calls, [])
 
+    def test_timer_smoke_uses_reported_unit_for_both_writes_and_restores_original(self) -> None:
+        from scripts import ha_test_api_smokes as smokes
+
+        for unit, exact, expected in (
+            ("s", 75, [60, 60, 75]), ("min", 75, [1, 1, 1.25]),
+            ("unsupported", 75, []), ("min", None, []),
+        ):
+            with self.subTest(unit=unit, exact=exact):
+                api = _FakeServiceApi([
+                    {"state": "75" if unit == "s" else "1",
+                     "attributes": {"unit_of_measurement": unit, "duration_seconds": exact}},
+                    *({"state": value} for value in ("1:00", "off", "1:00", "1:00", "1:00", "off")),
+                ])
+                with (
+                    patch.object(smokes.time, "sleep"),
+                    patch.object(smokes, "_observe_timer_countdown", return_value=[]),
+                    patch.object(smokes, "_stop_and_restart_timer", return_value=[]),
+                ):
+                    results = smokes.run_timer_smoke(
+                        api, "access", switch_entity="switch.timer", remaining_entity="sensor.remaining",
+                        duration_entity="number.duration", duration_seconds=60,
+                    )
+                self.assertTrue(all(result.ok for result in results), results)
+                writes = [p["value"] for domain, _, p in api.calls if domain == "number"]
+                self.assertEqual(writes, expected)
+                if not expected:
+                    self.assertFalse(api.calls)
+
     def test_timer_smoke_skips_when_timer_entity_is_disabled(self) -> None:
         api = _FakeMissingEntityApi(missing_entity="sensor.timer_remaining")
 

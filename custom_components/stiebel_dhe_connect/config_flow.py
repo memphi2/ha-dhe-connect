@@ -690,21 +690,22 @@ class StiebelDHEConnectConfigFlow(
             CONF_NAME: name,
             CONF_INTERNAL_SCALD_PROTECTION: internal_scald_protection,
         }
-        await _async_preserve_token_for_retarget(
-            self.hass,
-            entry,
-            connection_data,
-        )
-        updated_data = dict(entry.data)
-        updated_data[CONF_HOST] = host
-        updated_data[CONF_PORT] = port
-        updated = self.hass.config_entries.async_update_entry(
-            entry,
-            data=updated_data,
-            options=_connection_options_for_entry(entry, connection_data),
-        )
+        updated = await self._async_apply_connection_settings(entry, connection_data, retarget=True)
         if updated and not entry.update_listeners:
             await self.hass.config_entries.async_reload(entry.entry_id)
+
+    async def _async_apply_connection_settings(
+        self, entry: config_entries.ConfigEntry, data: Mapping[str, Any], *, retarget: bool,
+    ) -> bool:
+        if not retarget:
+            # A settings-only edit must leave legacy connection candidates intact.
+            settings = {k: v for k, v in data.items() if k not in (CONF_HOST, CONF_PORT)}
+            return self.hass.config_entries.async_update_entry(entry, options={**entry.options, **settings})
+        await _async_preserve_token_for_retarget(self.hass, entry, data)
+        return self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_HOST: data[CONF_HOST], CONF_PORT: data[CONF_PORT]},
+            options=_connection_options_for_entry(entry, data),
+        )
 
     async def _async_abort_discovery_conflict(
         self,
@@ -1257,17 +1258,7 @@ class StiebelDHEConnectConfigFlow(
                             errors=errors,
                             defaults=data,
                         )
-                    if changed:
-                        await _async_preserve_token_for_retarget(
-                            self.hass,
-                            entry,
-                            data,
-                        )
-                    self.hass.config_entries.async_update_entry(
-                        entry,
-                        data={**entry.data, CONF_HOST: host, CONF_PORT: port},
-                        options=_connection_options_for_entry(entry, data),
-                    )
+                    await self._async_apply_connection_settings(entry, data, retarget=changed)
                     return self.async_abort(reason="reconfigure_successful")
 
         return self._show_reconfigure_form(errors=errors, defaults=current)

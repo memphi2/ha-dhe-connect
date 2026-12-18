@@ -288,21 +288,46 @@ async def test_config_flow_aborts_duplicate_target_with_real_hass_fixture() -> N
 
 
 
-async def test_legacy_connection_overrides_are_promoted_without_losing_token() -> None:
+@pytest.mark.parametrize("use_override", (True, False))
+async def test_legacy_connection_overrides_are_promoted_without_losing_token(use_override) -> None:
     _clear_loaded_integration_modules()
     integration = importlib.import_module(f"custom_components.{DOMAIN}")
     async with _async_test_home_assistant() as hass:
         entry = _build_mock_entry(host="old.local", port=80, name="DHE", unique_id="migration")
+        hass.data.pop(loader.DATA_CUSTOM_COMPONENTS, None)
         entry.add_to_hass(hass)
         hass.config_entries.async_update_entry(entry, options={CONF_HOST: "new.local", CONF_PORT: 81, "keep": True})
         old = Path(hass.config.path(integration.token_file_for_target("old.local", 80)))
         old.parent.mkdir(parents=True, exist_ok=True)
         old.write_text("existing-token-value-0001", encoding="utf-8")
+        new = Path(hass.config.path(integration.token_file_for_target("new.local", 81)))
+        new.write_text("override-token-value-0002", encoding="utf-8")
         expected = None if integration.HA_2026_11 else True
         assert await integration.async_migrate_entry(hass, entry) is expected
-        assert entry.data[CONF_HOST] == "new.local"
-        assert entry.data[CONF_PORT] == 81
-        assert entry.data["token"] == "existing-token-value-0001"
+        with (
+            patch.object(integration, "_async_can_connect", AsyncMock(return_value=False)),
+            pytest.raises(integration.ConfigEntryNotReady),
+        ):
+            await integration.async_setup_entry(hass, entry)
+        assert entry.options[CONF_HOST] == "new.local" and entry.data[CONF_HOST] == "old.local"
+        assert old.exists() and new.exists()
+        selected = ("new.local", 81) if use_override else ("old.local", 80)
+        probe = AsyncMock(side_effect=lambda _, h, p: (h, p) == selected)
+        with (
+            patch.object(integration, "_async_can_connect", probe),
+            patch.object(integration, "DHEClient", return_value=_FixtureDHEClient()) as client,
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+            client.return_value.emit_diagnostic({"connection_state": "initializing"})
+            assert entry.options[CONF_HOST] == "new.local"
+            assert entry.data[CONF_HOST] == "old.local"
+            client.return_value.emit_diagnostic({"connection_state": "connected"})
+            await hass.async_block_till_done()
+            client.assert_called_once()
+        assert (entry.data[CONF_HOST], entry.data[CONF_PORT]) == selected
+        assert (client.call_args.kwargs["host"], client.call_args.kwargs["port"]) == selected
+        assert entry.data["token"] == ("override-token-value-0002" if use_override else "existing-token-value-0001")
         assert entry.options == {"keep": True}
         assert entry.minor_version == 2
         assert await integration.async_migrate_entry(hass, entry) is expected
@@ -517,7 +542,8 @@ async def test_reconfigure_name_only_during_reconnect_grace_keeps_entry_identity
 
 
 
-async def test_reconfigure_flow_updates_name_only_without_connectivity_check() -> None:
+@pytest.mark.parametrize("legacy_override", (False, True))
+async def test_reconfigure_flow_updates_name_only_without_connectivity_check(legacy_override) -> None:
     """Changing only the display name must not trigger host/port checks."""
     _clear_loaded_integration_modules()
     importlib.import_module(f"custom_components.{DOMAIN}")
@@ -531,6 +557,10 @@ async def test_reconfigure_flow_updates_name_only_without_connectivity_check() -
             unique_id="reconfigure-name-only-fixture-dhe",
         )
         entry.add_to_hass(hass)
+        if legacy_override:
+            hass.config_entries.async_update_entry(entry, options={CONF_HOST: "preferred.local", CONF_PORT: 8444})
+        original_data = dict(entry.data)
+        original_target_options = {k: v for k, v in entry.options.items() if k in (CONF_HOST, CONF_PORT)}
 
         can_connect = AsyncMock(return_value=False)
         with patch.object(config_flow, "_can_connect", can_connect):
@@ -546,8 +576,8 @@ async def test_reconfigure_flow_updates_name_only_without_connectivity_check() -
             result = await hass.config_entries.flow.async_configure(
                 result["flow_id"],
                 user_input={
-                    CONF_HOST: "reconfigure-name-only.local",
-                    CONF_PORT: DEFAULT_PORT,
+                    CONF_HOST: entry.options.get(CONF_HOST, entry.data[CONF_HOST]),
+                    CONF_PORT: entry.options.get(CONF_PORT, entry.data[CONF_PORT]),
                     CONF_NAME: "Reconfigure Name Updated DHE",
                     config_flow.CONF_INTERNAL_SCALD_PROTECTION: "50",
                 },
@@ -556,6 +586,8 @@ async def test_reconfigure_flow_updates_name_only_without_connectivity_check() -
         assert result["type"] is FlowResultType.ABORT
         assert result["reason"] == "reconfigure_successful"
         assert entry.options[CONF_NAME] == "Reconfigure Name Updated DHE"
+        assert dict(entry.data) == original_data
+        assert {k: v for k, v in entry.options.items() if k in (CONF_HOST, CONF_PORT)} == original_target_options
         can_connect.assert_not_awaited()
 
 

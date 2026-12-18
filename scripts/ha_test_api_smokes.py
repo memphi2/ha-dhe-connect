@@ -443,14 +443,14 @@ def run_timer_smoke(
     if _get_timer_entity_state(api, access_token, switch_entity, results) is None:
         return results
 
-    original_duration = _state_float(duration_before.get("state"))
-    results.append(
-        ServiceSmokeResult(
-            original_duration is not None,
-            f"TIMER duration before state={duration_before.get('state')!r}",
-        )
-    )
-    changed_timer = True
+    attributes = duration_before.get("attributes", {})
+    original_seconds = _state_float(attributes.get("duration_seconds"))
+    unit = attributes.get("unit_of_measurement")
+    seconds_per_unit = {"s": 1, "min": 60}.get(unit)
+    if seconds_per_unit is None or original_seconds is None or not original_seconds.is_integer() or original_seconds <= 0:
+        results.append(_info("TIMER skipped: duration unit unsupported or exact original duration unavailable"))
+        return results
+    results.append(_info(f"TIMER duration before: {original_seconds:g}s"))
     try:
         results.extend(
             _exercise_timer(
@@ -460,19 +460,13 @@ def run_timer_smoke(
                 remaining_entity,
                 duration_entity,
                 duration_seconds,
+                duration_seconds / seconds_per_unit,
                 observe_seconds,
                 expiry_grace_seconds,
             )
         )
     finally:
-        if changed_timer:
-            _restore_timer(
-                api,
-                access_token,
-                switch_entity,
-                duration_entity,
-                original_duration,
-            )
+        _restore_timer(api, access_token, switch_entity, duration_entity, original_seconds / seconds_per_unit)
     return results
 
 
@@ -483,6 +477,7 @@ def _exercise_timer(
     remaining_entity: str,
     duration_entity: str,
     duration_seconds: float,
+    duration_value: float,
     observe_seconds: float,
     expiry_grace_seconds: float,
 ) -> list[ServiceSmokeResult]:
@@ -492,6 +487,7 @@ def _exercise_timer(
         remaining_entity,
         duration_entity,
         duration_seconds,
+        duration_value,
     )
     results.extend(
         _observe_timer_countdown(
@@ -520,6 +516,7 @@ def _exercise_timer(
             remaining_entity,
             duration_entity,
             duration_seconds,
+            duration_value,
             expiry_grace_seconds,
         )
     )
@@ -532,13 +529,14 @@ def _prepare_timer(
     remaining_entity: str,
     duration_entity: str,
     duration_seconds: float,
+    duration_value: float,
 ) -> list[ServiceSmokeResult]:
     results = [_info("TIMER smoke: setting a temporary short duration")]
     api.call_service(
         access_token,
         "number",
         "set_value",
-        {"entity_id": duration_entity, "value": duration_seconds},
+        {"entity_id": duration_entity, "value": duration_value},
     )
     time.sleep(2)
     prepared = api.get_state(access_token, remaining_entity)
@@ -663,6 +661,7 @@ def _wait_timer_expiry(
     remaining_entity: str,
     duration_entity: str,
     duration_seconds: float,
+    duration_value: float,
     expiry_grace_seconds: float,
 ) -> list[ServiceSmokeResult]:
     results = [_info("TIMER smoke: resetting duration and waiting for natural expiry")]
@@ -670,7 +669,7 @@ def _wait_timer_expiry(
         access_token,
         "number",
         "set_value",
-        {"entity_id": duration_entity, "value": duration_seconds},
+        {"entity_id": duration_entity, "value": duration_value},
     )
     time.sleep(2)
     reset_for_expiry = api.get_state(access_token, remaining_entity)

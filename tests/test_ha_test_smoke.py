@@ -99,6 +99,32 @@ def _write_entity_registry(
 
 
 class TestHaTestSmoke(unittest.TestCase):
+    def test_retired_setpoint_does_not_mask_active_entity_failures(self) -> None:
+        def entry(entity_id, key):
+            return ha_test_smoke.EntityRegistryEntry(
+                entity_id, entity_id.split(".")[0], ha_test_smoke.DOMAIN, translation_key=key,
+            )
+
+        old = entry("climate.renamed", "water_heating")
+        new = entry("water_heater.dhe", "water_heating")
+        other = entry("climate.another", "other")
+        states = {new.entity_id: ha_test_smoke.LatestState(new.entity_id, "on", {}, 1)}
+
+        def healthy(entries):
+            return all(result.ok for result in ha_test_smoke.evaluate_state_health(entries, states))
+
+        self.assertTrue(healthy([old, new]))
+        states[old.entity_id] = ha_test_smoke.LatestState(old.entity_id, "unavailable", {}, 2)
+        self.assertTrue(healthy([old, new]))
+        self.assertFalse(healthy([old, new, other]))
+        states[other.entity_id] = ha_test_smoke.LatestState(other.entity_id, "unavailable", {}, 3)
+        self.assertFalse(healthy([old, new, other]))
+        del states[other.entity_id]
+        states[new.entity_id] = ha_test_smoke.LatestState(new.entity_id, "unavailable", {}, 4)
+        self.assertFalse(healthy([old, new]))
+        del states[new.entity_id]
+        self.assertFalse(healthy([old, new]))
+
     """Validate reusable smoke-test helpers against fake HA storage."""
 
     def test_load_enabled_dhe_entities_from_registry(self) -> None:

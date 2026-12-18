@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
+from functools import cached_property
 from typing import Any
 
 from .client_command_context import command_context as _command_context
@@ -235,6 +237,19 @@ class DHEClientCommandsMixin(
         numeric = coerce_float(value)
         if numeric is None:
             raise DHEError("Price must be a finite number")
+        # Serialize the complete euro/cent transaction, including its rollback.
+        async with self._price_locks.setdefault(euros_odb_id, asyncio.Lock()):
+            result = await self._write_price_components(numeric, euros_odb_id, cents_odb_id, max_value)
+            _command_context(self)._publish_price(euros_odb_id)
+            return result
+
+    @cached_property
+    def _price_locks(self) -> dict[int, asyncio.Lock]:
+        return {}
+
+    async def _write_price_components(
+        self, numeric: float, euros_odb_id: int, cents_odb_id: int, max_value: float,
+    ) -> float:
         client = _command_context(self)
         old_euros = client._last_measurements.get(euros_odb_id)
         old_cents = client._last_measurements.get(cents_odb_id)
@@ -246,12 +261,19 @@ class DHEClientCommandsMixin(
             await client.write_odb_value(euros_odb_id, euros)
             attempted_components.append((cents_odb_id, old_cents))
             await client.write_odb_value(cents_odb_id, cents)
-        except (DHEError, RuntimeError) as err:
+        except (DHEError, RuntimeError, asyncio.CancelledError) as err:
             rollback_errors = await self._rollback_price_components(attempted_components)
+            if rollback_errors or any(old is None for _, old in attempted_components):
+                client._invalidate_price(euros_odb_id)
+            if rollback_errors and isinstance(err, asyncio.CancelledError):
+                err.add_note(f"Price rollback failed: {'; '.join(rollback_errors)}")
+                raise
             if rollback_errors:
                 raise DHEError(
                     f"{err}; price rollback failed: {'; '.join(rollback_errors)}"
                 ) from err
+            if old_euros is not None and old_cents is not None:
+                client._publish_price(euros_odb_id)
             raise
         return total_cents / 100.0
 

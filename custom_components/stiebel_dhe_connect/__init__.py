@@ -172,6 +172,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool | N
     _async_register_device_registry_updates(hass, entry, client)
     _async_clear_stale_sensor_statistic_issues(hass, entry)
     _async_register_services(hass, _resolve_runtime)
+    if CONF_HOST in entry.options or CONF_PORT in entry.options:
+        _register_target_confirmation(hass, entry, runtime, reachable_target)
     _async_register_reauth_trigger(hass, entry, client)
     runtime.start_task = _start_client_background(hass, entry, client)
     entry.async_on_unload(task_cancel_callback(runtime.start_task))
@@ -384,12 +386,11 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 def _entry_reload_signature(entry: ConfigEntry) -> _EntryReloadSignature:
     """Return the config-entry fields that require a runtime reload."""
-    data = {
-        key: value
-        for key, value in dict(getattr(entry, "data", {}) or {}).items()
-        if key != CONF_TOKEN
-    }
-    return (_mapping_signature(data), _mapping_signature(entry.options))
+    return _reload_signature(entry.data, entry.options)
+
+
+def _reload_signature(data: Mapping[str, Any], options: Mapping[str, Any]) -> _EntryReloadSignature:
+    return (_mapping_signature({k: v for k, v in data.items() if k != CONF_TOKEN}), _mapping_signature(options))
 
 
 def _mapping_signature(mapping: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
@@ -794,6 +795,29 @@ def _resolve_runtime(
     )
 
 
+def _register_target_confirmation(
+    hass: HomeAssistant, entry: ConfigEntry, runtime: DHEConnectRuntimeData, target: tuple[str, int],
+) -> None:
+    initial_signature = _entry_reload_signature(entry)
+    confirmed = False
+
+    @callback
+    def _confirm(state: dict[str, Any]) -> None:
+        nonlocal confirmed
+        if confirmed or state.get("connection_state") != "connected":
+            return
+        if getattr(entry, "runtime_data", None) is not runtime or _entry_reload_signature(entry) != initial_signature:
+            return
+        confirmed = True
+        data = {**entry.data, CONF_HOST: target[0], CONF_PORT: target[1]}
+        options = {k: v for k, v in entry.options.items() if k not in (CONF_HOST, CONF_PORT)}
+        # HA may start the update listener before async_update_entry returns.
+        runtime.entry_reload_signature = _reload_signature(data, options)
+        hass.config_entries.async_update_entry(entry, data=data, options=options)
+
+    entry.async_on_unload(runtime.client.add_diagnostic_callback(_confirm))
+
+
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool | None:
     """Promote legacy connection overrides without losing their token sources."""
     if entry.version != 1 or entry.minor_version > 2:
@@ -801,15 +825,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool |
             raise ConfigEntryError("Unsupported DHE config entry version")
         return False
     if entry.minor_version < 2:
-        overrides = {key: entry.options[key] for key in (CONF_HOST, CONF_PORT) if key in entry.options}
-        if overrides:
-            target = _entry_target_or_raise(entry)
-            await async_migrate_legacy_token_files(
-                hass, entry, _legacy_token_files_for_entry(entry, target, target),
-            )
-        hass.config_entries.async_update_entry(
-            entry, data={**entry.data, **overrides},
-            options={k: v for k, v in entry.options.items() if k not in overrides},
-            minor_version=2,
-        )
+        # Promote only after authenticated startup delivers real DHE data.
+        # Keep both candidates through offline retries and restarts.
+        hass.config_entries.async_update_entry(entry, minor_version=2)
     return None if HA_2026_11 else True

@@ -22,7 +22,7 @@ user-assigned device names. Existing installations do not need to be recreated.
 
 ## Status
 
-- Current version: `2.0.10`
+- Current version: `2.1.0`
 - Minimum supported Home Assistant version: `2026.10.4`
 - Releases: published stable tags; development checkouts may be unreleased
 - Quality target: Home Assistant Quality Scale Platinum track for a custom integration

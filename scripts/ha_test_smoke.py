@@ -655,7 +655,13 @@ def evaluate_state_health(
     states: dict[str, LatestState],
 ) -> list[CheckResult]:
     """Evaluate current DHE states for common HA-test regressions."""
-    enabled_entries = [entry for entry in entries if entry.disabled_by is None]
+    entries = list(entries)
+    retired_ids = {
+        entry.entity_id for entry in entries
+        if entry.platform == DOMAIN and entry.domain == "climate"
+        and entry.translation_key == "water_heating"
+    }
+    enabled_entries = [entry for entry in entries if entry.disabled_by is None and entry.entity_id not in retired_ids]
     enabled_ids = [entry.entity_id for entry in enabled_entries]
     enabled_by_id = {entry.entity_id: entry for entry in enabled_entries}
     results: list[CheckResult] = []
@@ -761,7 +767,7 @@ def evaluate_state_health(
 
     pending_runtime_values = 0
     for state in sorted(states.values(), key=lambda item: item.entity_id):
-        if state.entity_id.startswith("button."):
+        if state.entity_id in retired_ids or state.entity_id.startswith("button."):
             continue
         if state.state in BAD_STATES:
             if _allows_pending_runtime_value(enabled_by_id.get(state.entity_id)):
