@@ -370,7 +370,7 @@ def _check_workflow_execution(text: str, action_uses: list[tuple[str, str, str |
         if name == "home-assistant-compat":
             required_commands.extend((
                 "python scripts/check_validate.py minimum",
-                "python -m pip install -r requirements-ha-202610.txt -r requirements-tools.txt",
+                "python -m pip install -r requirements-ha-202610.txt -r requirements-tools.txt habluetooth==7.1.2",
                 "python scripts/ha_baseline.py --requirements requirements-ha-202610.txt",
                 "python scripts/check_runtime_soak.py --cycles 30 --idle-seconds 60",
             ))

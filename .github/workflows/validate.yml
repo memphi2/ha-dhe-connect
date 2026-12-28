@@ -117,7 +117,8 @@ jobs:
           python-version: "3.14"
 
       - name: Install stable compatibility dependencies
-        run: python -m pip install -r requirements-ha-202610.txt -r requirements-tools.txt
+        # The 2026.10 test helper patches habluetooth.util.recover_adapter.
+        run: python -m pip install -r requirements-ha-202610.txt -r requirements-tools.txt habluetooth==7.1.2
 
       - name: Verify installed dependency compatibility
         run: python -m pip check
