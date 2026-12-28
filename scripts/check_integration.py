@@ -1,0 +1,555 @@
+"""Lightweight repository checks for the DHE Connect integration."""
+
+from __future__ import annotations
+
+import json
+import re
+import shlex
+import sys
+import tomllib
+from pathlib import Path
+
+import yaml
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
+
+try:
+    from scripts.check_quality_scale import check_files as quality_scale_errors
+    from scripts.check_release_consistency import check_release_metadata
+    from scripts.ha_baseline import read_baseline
+except ModuleNotFoundError:
+    from check_quality_scale import check_files as quality_scale_errors
+    from check_release_consistency import check_release_metadata
+    from ha_baseline import read_baseline
+
+ROOT = Path(__file__).resolve().parents[1]
+INTEGRATION = ROOT / "custom_components" / "stiebel_dhe_connect"
+INTEGRATION_NAME = "Stiebel Eltron DHE Connect"
+TRANSLATIONS = INTEGRATION / "translations"
+FIXTURE_ROOT = ROOT / "tests" / "fixtures"
+REPLAY_FIXTURE_NAME = "dhe_protocol_replay_sanitized.json"
+CLIENT_MODULE_MAX_BYTES = 50 * 1024
+MIN_HOMEASSISTANT_VERSION = str(read_baseline(ROOT / "requirements-ha-202610.txt").version)
+VALIDATION_PYTHON_VERSION = "3.14"
+REQUIRED_VALIDATION_ACTIONS = {
+    "actions/checkout",
+    "actions/setup-python",
+    "hacs/action",
+    "home-assistant/actions/hassfest",
+}
+NODE24_VALIDATION_ACTION_MAJORS = {
+    "actions/checkout": 7,
+    "actions/setup-python": 7,
+}
+VALIDATION_DEPENDENCY_MINIMUMS = {
+    "pytest-cov": ">=7.1,<8",
+}
+VALIDATION_TOOL_BOUNDS = {
+    "mypy": ("2.4", "3"),
+    "ruff": ("0.17", "0.18"),
+}
+_ACTION_REF_RE = re.compile(
+    r"^\s*(?:-\s*)?uses:\s*([^@\s]+)@([^\s#]+)(?:\s+#\s*([^\s]+))?",
+    re.MULTILINE,
+)
+_USES_LINE_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*\S+", re.MULTILINE)
+_MAJOR_VERSION_REF_RE = re.compile(r"^v(?P<major>\d+)(?:\.|$)")
+
+
+def _load_json(path: Path) -> dict:
+    with path.open("r", encoding="utf-8") as file:
+        return json.load(file, object_pairs_hook=_reject_duplicate_json_keys(path))
+
+
+def _reject_duplicate_json_keys(path: Path):
+    """Return an object hook that rejects duplicate keys in JSON objects."""
+    def _object_pairs_hook(pairs):
+        data = {}
+        for key, value in pairs:
+            if key in data:
+                _fail(f"duplicate JSON key {key!r} in {path.relative_to(ROOT)}")
+            data[key] = value
+        return data
+
+    return _object_pairs_hook
+
+
+def _fail(message: str) -> None:
+    print(f"ERROR: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def _entity_translation_keys(data: dict) -> dict[str, set[str]]:
+    entity = data.get("entity")
+    if not isinstance(entity, dict):
+        _fail("translation file is missing the entity section")
+    return {
+        platform: set(platform_data)
+        for platform, platform_data in entity.items()
+        if isinstance(platform_data, dict)
+    }
+
+
+def _translation_structure(value: object) -> object:
+    """Return recursive dict-key structure for translation parity checks."""
+    if not isinstance(value, dict):
+        return None
+    return {
+        str(key): _translation_structure(sub_value)
+        for key, sub_value in sorted(value.items(), key=lambda item: str(item[0]))
+    }
+
+
+def check_manifest() -> str:
+    manifest = _load_json(INTEGRATION / "manifest.json")
+    required = {
+        "domain": "stiebel_dhe_connect",
+        "name": INTEGRATION_NAME,
+        "categories": ["climate.water_heaters"],
+        "config_flow": True,
+        "iot_class": "local_push",
+        "integration_type": "device",
+    }
+    for key, expected in required.items():
+        if manifest.get(key) != expected:
+            _fail(f"manifest {key!r} is {manifest.get(key)!r}, expected {expected!r}")
+    if not isinstance(manifest.get("requirements"), list):
+        _fail("manifest requirements must be a list")
+    version = str(manifest.get("version", "")).strip()
+    if not version:
+        _fail("manifest version is missing")
+    return version
+
+
+def check_hacs() -> None:
+    hacs = _load_json(ROOT / "hacs.json")
+    if hacs.get("name") != INTEGRATION_NAME:
+        _fail("hacs.json name does not match the integration name")
+    if hacs.get("homeassistant") != MIN_HOMEASSISTANT_VERSION:
+        _fail(
+            "hacs.json homeassistant minimum must match the validated support baseline "
+            f"{MIN_HOMEASSISTANT_VERSION}"
+        )
+    if hacs.get("render_readme") is not True:
+        _fail("hacs.json render_readme must be true")
+
+
+def check_repository_files(version: str) -> None:
+    for relative in (
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE",
+        "hacs.json",
+        "custom_components/stiebel_dhe_connect/services.yaml",
+        "custom_components/stiebel_dhe_connect/quality_scale.yaml",
+        "custom_components/stiebel_dhe_connect/brand/icon.png",
+        "custom_components/stiebel_dhe_connect/brand/icon@2x.png",
+        "docs/installation.md",
+        "docs/troubleshooting.md",
+        "docs/README.md",
+        "docs/firmware_matrix.md",
+        "docs/examples.md",
+        "docs/use-cases.md",
+        "docs/known_limitations.md",
+        "docs/legal.md",
+    ):
+        if not (ROOT / relative).exists():
+            _fail(f"required file missing: {relative}")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    check_release_metadata(version, readme, changelog)
+    if (ROOT / "info.md").exists():
+        _fail("legacy info.md release notes must not be restored; use CHANGELOG.md")
+
+
+def check_lts_compatibility_policy() -> None:
+    """Ensure documented LTS support boundaries match release-gate inputs."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    hacs = _load_json(ROOT / "hacs.json")
+
+    if MIN_HOMEASSISTANT_VERSION not in readme:
+        _fail("README minimum supported Home Assistant version is stale")
+    check_requirement_includes(requirements)
+    check_homeassistant_baseline()
+    compatibility = read_baseline(ROOT / "requirements-ha-202610.txt")
+    if (
+        compatibility.version != Version(MIN_HOMEASSISTANT_VERSION)
+        or compatibility.legacy_helpers_version is None
+    ):
+        _fail("compatibility baseline must pin the minimum HA version and matching legacy helpers")
+    if hacs.get("homeassistant") != MIN_HOMEASSISTANT_VERSION:
+        _fail("hacs.json Home Assistant minimum is stale")
+
+    for library in ("aiohttp", "probatio", "zeroconf"):
+        if re.search(rf"^{library}\s*[<>=!~]", requirements, re.MULTILINE):
+            _fail(f"requirements.txt must not duplicate Home Assistant's {library} pin")
+
+
+def check_homeassistant_baseline() -> None:
+    """Allow preview-to-stable pin updates without duplicating exact versions."""
+    path = ROOT / "requirements-ha.txt"
+    if not path.is_file():
+        _fail("central Home Assistant baseline requirements-ha.txt is missing")
+    requirements = [
+        line.strip()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    core_pin = re.fullmatch(r"homeassistant==(\d{4})[.](1[0-2]|[1-9])[.]\d+(?:(?:b|rc)\d+)?", requirements[0]) if requirements else None
+    if len(requirements) != 2 or not core_pin or tuple(map(int, core_pin.groups())) < (2026, 11):
+        _fail("central HA baseline must pin a release with official core test helpers")
+    if not re.fullmatch(
+        r"pytest-homeassistant\[bluetooth\] @ git\+https://github[.]com/home-assistant/core[.]git@"
+        r"[0-9a-f]{40}#subdirectory=packages/pytest-homeassistant",
+        requirements[1],
+    ):
+        _fail("central HA test helpers must be pinned to a full core commit SHA")
+
+
+def check_quality_scale() -> None:
+    """Validate every quality rule, its evidence and documented open items."""
+    if failures := quality_scale_errors(ROOT):
+        _fail("; ".join(failures))
+
+
+def check_replay_fixtures() -> None:
+    """Ensure replay fixtures stay inventory-safe and self-describing."""
+    if not FIXTURE_ROOT.exists():
+        _fail("tests/fixtures directory is missing")
+
+    fixture_paths = sorted(FIXTURE_ROOT.glob(f"firmware_*/{REPLAY_FIXTURE_NAME}"))
+    if not fixture_paths:
+        _fail(f"no replay fixtures found at tests/fixtures/firmware_*/{REPLAY_FIXTURE_NAME}")
+
+    stale_fixture_dirs = sorted(
+        path
+        for path in FIXTURE_ROOT.glob("firmware_*")
+        if path.is_dir() and not (path / REPLAY_FIXTURE_NAME).exists()
+    )
+    if stale_fixture_dirs:
+        stale = ", ".join(str(path.relative_to(ROOT)) for path in stale_fixture_dirs)
+        _fail(f"replay fixture directories are missing {REPLAY_FIXTURE_NAME}: {stale}")
+
+    for path in fixture_paths:
+        fixture = _load_json(path)
+        firmware_profile = path.parent.name
+        if fixture.get("version") != 2:
+            _fail(f"{path.relative_to(ROOT)} must have version=2")
+        if fixture.get("firmware_profile") != firmware_profile:
+            _fail(
+                f"{path.relative_to(ROOT)} firmware_profile must match directory "
+                f"name {firmware_profile!r}"
+            )
+        if not isinstance(fixture.get("socketio_packets"), list):
+            _fail(f"{path.relative_to(ROOT)} must contain a socketio_packets list")
+        if not isinstance(fixture.get("expected_runtime_state"), dict):
+            _fail(
+                f"{path.relative_to(ROOT)} must contain expected_runtime_state object"
+            )
+
+
+def check_github_actions() -> None:
+    workflow = ROOT / ".github" / "workflows" / "validate.yml"
+    if not workflow.exists():
+        _fail("validation workflow is missing")
+    text = workflow.read_text(encoding="utf-8")
+    action_uses = _workflow_action_uses(text)
+    if len(action_uses) != len(_USES_LINE_RE.findall(text)):
+        _fail("every validation workflow action must use repository@ref syntax")
+    action_refs = _workflow_action_refs(action_uses)
+    refs_by_action: dict[str, list[str]] = {
+        action: action_refs.get(action, []) for action in REQUIRED_VALIDATION_ACTIONS
+    }
+
+    unexpected = sorted(set(action_refs) - REQUIRED_VALIDATION_ACTIONS)
+    if unexpected:
+        _fail(f"validation workflow uses unapproved actions: {', '.join(unexpected)}")
+    missing = sorted(
+        action for action, refs in refs_by_action.items() if not refs
+    )
+    if missing:
+        _fail(f"validation workflow is missing actions: {', '.join(missing)}")
+    for action, refs in sorted(refs_by_action.items()):
+        for ref in refs:
+            if not re.fullmatch(r"[0-9a-f]{40}", ref):
+                _fail(f"{action} must be pinned to a 40-character commit SHA")
+        if len(set(refs)) != 1:
+            _fail(f"all {action} uses must share the same commit SHA")
+    for action, minimum_major in sorted(NODE24_VALIDATION_ACTION_MAJORS.items()):
+        uses = [(ref, label) for name, ref, label in action_uses if name == action]
+        for ref, label in uses:
+            if not _action_ref_has_minimum_major(label or ref, minimum_major):
+                _fail(
+                    f"{action}@{ref} must have a v{minimum_major} or newer "
+                    "release comment to avoid obsolete Node.js runtimes"
+                )
+    requirements_path = ROOT / "requirements.txt"
+    if not requirements_path.exists():
+        _fail("validation workflow installs requirements.txt but it is missing")
+    check_requirement_includes(requirements_path.read_text(encoding="utf-8"))
+    check_validation_dependencies((ROOT / "requirements-tools.txt").read_text(encoding="utf-8"))
+    if (
+        "--disable" + "-warnings" in text
+        or "ignore::" + "DeprecationWarning" in text
+    ):
+        _fail("validation workflow must not suppress deprecation warnings")
+    _check_workflow_execution(text, action_uses)
+
+
+def _check_workflow_execution(text: str, action_uses: list[tuple[str, str, str | None]]) -> None:
+    """Validate executable job/step structure, not strings in comments or names."""
+    try:
+        workflow = yaml.load(text, Loader=yaml.BaseLoader)
+    except yaml.YAMLError:
+        _fail("validation workflow must be valid YAML")
+    if not isinstance(workflow, dict) or not isinstance(workflow.get("jobs"), dict):
+        _fail("validation workflow must define jobs")
+    triggers = workflow.get("on", {})
+    if (
+        not isinstance(triggers, dict)
+        or not {"push", "workflow_dispatch", "workflow_call", "schedule"} <= triggers.keys()
+        or {"cron": "0 4 10 * *"} not in (triggers.get("schedule") or [])
+    ):
+        _fail("validation workflow must enable push, dispatch, reusable calls and monthly schedule triggers")
+    if triggers["push"] != {"branches": ["main"]}:
+        _fail("push validation must cover main; release tags use the reusable validation gate")
+    if "pull_request" in triggers or "pull_request_target" in triggers:
+        _fail("maintenance runs do not use pull request workflows")
+    if workflow.get("concurrency") != {
+        "group": "${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}",
+        "cancel-in-progress": "false",
+    }:
+        _fail("validation must preserve main and release runs")
+    jobs = workflow["jobs"]
+    actual_uses = []
+    for name in ("plan", "hacs", "hassfest", "repository", "home-assistant-compat", "home-assistant-latest"):
+        job = jobs.get(name)
+        if not isinstance(job, dict):
+            _fail(f"validation workflow is missing job {name}")
+        planned = name not in ("plan", "repository")
+        if planned and job.get("needs") != "plan":
+            _fail(f"{name}: must use the resolved HA plan")
+        condition = "github.event_name != 'schedule' || needs.plan.outputs.validate == 'true'" if planned else None
+        if job.get("if") != condition or job.get("continue-on-error", "false") != "false":
+            _fail(f"{name}: validation job must run on its required events and fail on errors")
+        steps = job.get("steps")
+        if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+            _fail(f"{name}: validation steps must be a list of mappings")
+        active_steps = [step for step in steps if "if" not in step and step.get("continue-on-error", "false") == "false"]
+        for step in steps:
+            if "uses" in step:
+                actual_uses.append(step["uses"])
+        active_uses = [step["uses"].split("@")[0] for step in active_steps if isinstance(step.get("uses"), str)]
+        if "actions/checkout" not in active_uses:
+            _fail(f"{name}: checkout must run unconditionally")
+        if name in ("hacs", "hassfest"):
+            required_action = "hacs/action" if name == "hacs" else "home-assistant/actions/hassfest"
+            if required_action not in active_uses:
+                _fail(f"{name}: required validation action must run unconditionally")
+            continue
+        python = "${{ needs.plan.outputs.python }}" if name == "home-assistant-latest" else VALIDATION_PYTHON_VERSION
+        if not any(
+            step.get("uses", "").startswith("actions/setup-python@")
+            and step.get("with", {}).get("python-version") == python
+            for step in active_steps
+        ):
+            _fail(f"{name}: Python setup must use {python}")
+        commands = []
+        for step in active_steps:
+            if isinstance(step.get("run"), str):
+                try:
+                    commands.append(shlex.split(step["run"], comments=True))
+                except ValueError:
+                    _fail(f"{name}: invalid shell command")
+        required_commands = ["python -m pip check"]
+        if name == "plan":
+            required_commands = ["python scripts/ha_baseline.py --plan"]
+        if name == "home-assistant-compat":
+            required_commands.extend((
+                "python scripts/check_validate.py minimum",
+                "python -m pip install -r requirements-ha-202610.txt -r requirements-tools.txt",
+                "python scripts/ha_baseline.py --requirements requirements-ha-202610.txt",
+                "python scripts/check_runtime_soak.py --cycles 30 --idle-seconds 60",
+            ))
+        elif name == "repository":
+            required_commands.append("python scripts/check_validate.py static")
+            if not any(step.get("with", {}).get("fetch-depth") == "0" and
+                       step.get("uses", "").startswith("actions/checkout@") for step in active_steps):
+                _fail("repository checks require full history")
+        elif name == "home-assistant-latest":
+            required_commands.extend((
+                "python scripts/check_validate.py latest",
+                "python -m pip install -r /tmp/requirements-ha-latest.txt -r requirements-tools.txt",
+                "python scripts/ha_baseline.py --requirements /tmp/requirements-ha-latest.txt",
+                "python scripts/check_runtime_soak.py --cycles 30 --idle-seconds 60",
+            ))
+        for command in required_commands:
+            if shlex.split(command) not in commands:
+                _fail(f"{name}: missing unconditional command: {command}")
+    if sorted(actual_uses) != sorted(f"{name}@{ref}" for name, ref, _ in action_uses):
+        _fail("validation action pins must correspond to executable job steps")
+
+
+def check_requirement_includes(text: str) -> None:
+    """Keep the default environment limited to its HA pair and shared tools."""
+    lines = [line.strip() for line in text.splitlines()
+             if line.strip() and not line.lstrip().startswith("#")]
+    expected = {"-r requirements-ha.txt", "-r requirements-tools.txt"}
+    if len(lines) != len(expected) or set(lines) != expected:
+        _fail("requirements.txt must contain only the HA baseline and shared-tools includes, once each")
+
+
+def check_validation_dependencies(text: str) -> None:
+    """Allow tool-floor updates inside reviewed bounds, not arbitrary upgrades."""
+    requirements: dict[str, Requirement] = {}
+    allowed_dependencies = set(VALIDATION_DEPENDENCY_MINIMUMS) | set(VALIDATION_TOOL_BOUNDS)
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        try:
+            requirement = Requirement(line)
+        except InvalidRequirement:
+            _fail("requirements-tools.txt contains an invalid requirement")
+        name = canonicalize_name(requirement.name)
+        if name not in allowed_dependencies:
+            _fail(f"requirements-tools.txt contains unreviewed direct dependency {name!r}")
+        if name in requirements:
+            _fail(f"requirements-tools.txt contains duplicate dependency {name!r}")
+        if requirement.url or requirement.marker or requirement.extras:
+            _fail(f"validation dependency {name!r} must be unconditional and from the index")
+        requirements[name] = requirement
+    for dependency, constraint in sorted(VALIDATION_DEPENDENCY_MINIMUMS.items()):
+        requirement = requirements.get(dependency)
+        if requirement is None or requirement.specifier != SpecifierSet(constraint):
+            _fail(
+                "validation workflow must install current dependency floor "
+                f"{dependency + constraint!r}"
+            )
+    for dependency, (floor, ceiling) in sorted(VALIDATION_TOOL_BOUNDS.items()):
+        requirement = requirements.get(dependency)
+        specifiers = list(requirement.specifier) if requirement else []
+        operators = {specifier.operator: specifier.version for specifier in specifiers}
+        if len(specifiers) != 2 or set(operators) != {">=", "<"}:
+            _fail(f"{dependency} must declare one >= floor and one < ceiling")
+        try:
+            lower, upper = Version(operators[">="]), Version(operators["<"])
+        except InvalidVersion:
+            _fail(f"{dependency} bounds must be valid stable versions")
+        if (
+            any(version.is_prerelease or version.local for version in (lower, upper))
+            or not Version(floor) <= lower < upper <= Version(ceiling)
+        ):
+            _fail(f"{dependency} bounds must stay within >={floor},<{ceiling}")
+
+
+def _workflow_action_uses(text: str) -> list[tuple[str, str, str | None]]:
+    """Return action names, refs, and optional release comments from a workflow."""
+    return [
+        (action, ref, label or None)
+        for action, ref, label in _ACTION_REF_RE.findall(text)
+    ]
+
+
+def _workflow_action_refs(
+    action_uses: list[tuple[str, str, str | None]],
+) -> dict[str, list[str]]:
+    """Return workflow action refs grouped by action name."""
+    refs: dict[str, list[str]] = {}
+    for action, ref, _label in action_uses:
+        refs.setdefault(action, []).append(ref)
+    return refs
+
+
+def _action_ref_has_minimum_major(ref: str, minimum_major: int) -> bool:
+    """Return whether an action ref is a vN tag at or above the required major."""
+    match = _MAJOR_VERSION_REF_RE.match(ref)
+    return match is not None and int(match.group("major")) >= minimum_major
+
+
+def check_client_module_size() -> None:
+    client = INTEGRATION / "client.py"
+    size = client.stat().st_size
+    if size > CLIENT_MODULE_MAX_BYTES:
+        _fail(
+            f"client.py is {size} bytes, expected <= {CLIENT_MODULE_MAX_BYTES} bytes"
+        )
+
+
+def check_translations() -> None:
+    en = _load_json(TRANSLATIONS / "en.json")
+    de = _load_json(TRANSLATIONS / "de.json")
+    en_keys = _entity_translation_keys(en)
+    de_keys = _entity_translation_keys(de)
+    if set(en_keys) != set(de_keys):
+        _fail("translation platform sections differ between en.json and de.json")
+    for platform in sorted(en_keys):
+        if en_keys[platform] != de_keys[platform]:
+            missing_de = sorted(en_keys[platform] - de_keys[platform])
+            missing_en = sorted(de_keys[platform] - en_keys[platform])
+            _fail(
+                f"translation keys differ for {platform}: "
+                f"missing in de={missing_de}, missing in en={missing_en}"
+            )
+    en_structure = _translation_structure(en)
+    de_structure = _translation_structure(de)
+    if en_structure != de_structure:
+        _fail("translation file structures differ between en.json and de.json")
+
+
+def check_type_gate_coverage() -> None:
+    """Ensure every integration module is covered by the scoped type gate."""
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    configured_files = pyproject.get("tool", {}).get("mypy", {}).get("files", [])
+    if not isinstance(configured_files, list) or not all(
+        isinstance(item, str) for item in configured_files
+    ):
+        _fail("tool.mypy.files must be a list of repository-relative file paths")
+    mypy_files = set(configured_files)
+    integration_modules = {
+        str(path.relative_to(ROOT))
+        for path in sorted(INTEGRATION.glob("*.py"))
+        if path.is_file()
+    }
+    missing = sorted(integration_modules - mypy_files)
+    if missing:
+        _fail(f"mypy type gate is missing integration modules: {missing}")
+    prefix = str(INTEGRATION.relative_to(ROOT)).replace("\\", "/") + "/"
+    stale = sorted(
+        file
+        for file in mypy_files
+        if file.startswith(prefix) and file.endswith(".py") and file not in integration_modules
+    )
+    if stale:
+        _fail(f"mypy type gate references missing integration modules: {stale}")
+
+
+def check_compile() -> None:
+    for path in sorted(INTEGRATION.rglob("*.py")):
+        try:
+            source = path.read_text(encoding="utf-8")
+            compile(source, str(path.relative_to(ROOT)), "exec")
+        except SyntaxError as err:
+            _fail(f"Python syntax check failed for {path.relative_to(ROOT)}: {err}")
+
+
+def main() -> None:
+    version = check_manifest()
+    check_hacs()
+    check_repository_files(version)
+    check_lts_compatibility_policy()
+    check_quality_scale()
+    check_replay_fixtures()
+    check_github_actions()
+    check_client_module_size()
+    check_translations()
+    check_type_gate_coverage()
+    check_compile()
+    print("integration checks ok")
+
+
+if __name__ == "__main__":
+    main()

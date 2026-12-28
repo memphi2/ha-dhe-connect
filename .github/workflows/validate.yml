@@ -1,0 +1,172 @@
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 4 10 * *"
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      validate: ${{ steps.plan.outputs.validate }}
+      python: ${{ steps.plan.outputs.python }}
+      core: ${{ steps.plan.outputs.core }}
+      helpers: ${{ steps.plan.outputs.helpers }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install packaging
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ha_baseline.py --plan
+
+  hacs:
+    needs: plan
+    if: github.event_name != 'schedule' || needs.plan.outputs.validate == 'true'
+    timeout-minutes: 30
+    name: HACS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: HACS validation
+        uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main
+        with:
+          category: integration
+
+  hassfest:
+    needs: plan
+    if: github.event_name != 'schedule' || needs.plan.outputs.validate == 'true'
+    timeout-minutes: 30
+    name: Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Hassfest
+        uses: home-assistant/actions/hassfest@86d4564712fa02543c808e3a693dd04f9d3f8361 # master
+
+  repository:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    timeout-minutes: 10
+    name: Repository checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - run: python -m pip install packaging PyYAML -r requirements-tools.txt
+      - run: python -m pip check
+      - run: python scripts/check_validate.py static
+      - name: Audit public GitHub content
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/audit_github_public_surfaces.py
+
+      - name: Verify reproducible release assets
+        run: |
+          python scripts/build_release.py
+          python scripts/build_release.py --verify .release
+
+  home-assistant-compat:
+    needs: plan
+    if: github.event_name != 'schedule' || needs.plan.outputs.validate == 'true'
+    timeout-minutes: 30
+    name: Home Assistant 2026.10
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install stable compatibility dependencies
+        run: python -m pip install -r requirements-ha-202610.txt -r requirements-tools.txt
+
+      - name: Verify installed dependency compatibility
+        run: python -m pip check
+
+      - name: Verify installed stable HA pair
+        run: python scripts/ha_baseline.py --requirements requirements-ha-202610.txt
+
+      - name: Run shared validation gates
+        run: python scripts/check_validate.py minimum
+
+      - name: Run isolated runtime soak
+        run: python scripts/check_runtime_soak.py --cycles 30 --idle-seconds 60
+
+
+  home-assistant-latest:
+    needs: plan
+    if: github.event_name != 'schedule' || needs.plan.outputs.validate == 'true'
+    timeout-minutes: 30
+    name: Home Assistant latest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ needs.plan.outputs.python }}
+
+      - name: Use the resolved HA pair
+        env:
+          CORE: ${{ needs.plan.outputs.core }}
+          HELPERS: ${{ needs.plan.outputs.helpers }}
+        run: printf '%s\n' "$CORE" "$HELPERS" > /tmp/requirements-ha-latest.txt
+
+      - name: Install latest Home Assistant and matching test helpers
+        run: python -m pip install -r /tmp/requirements-ha-latest.txt -r requirements-tools.txt
+
+      - name: Verify installed dependency compatibility
+        run: python -m pip check
+
+      - name: Verify installed latest HA pair
+        run: python scripts/ha_baseline.py --requirements /tmp/requirements-ha-latest.txt
+
+      - name: Show Home Assistant version
+        run: python -c "import homeassistant.const as const; print(const.__version__)"
+
+      - name: Run shared validation gates
+        run: python scripts/check_validate.py latest
+
+      - name: Run isolated runtime soak
+        run: python scripts/check_runtime_soak.py --cycles 30 --idle-seconds 60

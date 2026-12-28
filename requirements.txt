@@ -1,0 +1,8 @@
+# Runtime and validation dependencies for local development and release checks.
+
+# Home Assistant baseline and test helpers from the matching core revision.
+# HA supplies and pins aiohttp, probatio and zeroconf transitively.
+-r requirements-ha.txt
+
+# Tools are shared with the HA 2026.10 compatibility test environment.
+-r requirements-tools.txt
